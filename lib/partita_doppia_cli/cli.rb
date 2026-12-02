@@ -170,6 +170,19 @@ module PartitaDoppiaCli
       show_list(client.get("/reconciliation"), %w[bank_account_id name ledger_balance statement_balance difference unmatched_count unmatched_total])
     end
 
+    desc "bank-statements import FILE", "Bring a bank statement in: CSV, OFX or QFX"
+    subcommand "bank_statements", (Class.new(Base) do
+      namespace "bank_statements"
+      def self.banner(command, *) = "pd bank-statements #{command.usage}"
+
+      desc "import FILE", "Read a statement file and add its lines; ones already there are skipped"
+      method_option :bank_account_id, type: :string, desc: "The bank account it is for (an OFX file may name its own)"
+      define_method(:import) do |file|
+        raise UsageError, "No such file: #{file}" unless File.file?(file)
+        show(client.post("/bank_statements", { "content" => File.read(file), "filename" => File.basename(file), "bank_account_id" => options[:bank_account_id] }.compact))
+      end
+    end)
+
     desc "describe", "Everything pd can do, as JSON: for an agent finding its way"
     def describe = say(JSON.pretty_generate(Describe.new(configured: config.complete?).to_h))
 
@@ -218,9 +231,17 @@ module PartitaDoppiaCli
           end
         end
 
-        Array(resource.actions).each do |action|
-          desc "#{action} ID", { "approve" => "Approve a draft: it posts and can take payments", "void" => "Undo it and keep it for the record" }.fetch(action)
-          define_method(action) { |id| show(client.post("#{resource.path}/#{id}/#{action}")) }
+        about = { "approve" => "Approve a draft: it posts and can take payments", "void" => "Undo it and keep it for the record",
+                  "ignore" => "Set the line aside: not ours to reconcile", "unmatch" => "Undo whatever the line was matched to or made into" }
+        resource.action_list.each do |action, takes|
+          desc "#{action} ID#{' field=value ...' if takes}", takes || about.fetch(action)
+          method_option :data, type: :string, desc: "The body as JSON, or - to read it from standard input" if takes
+          define_method(action) { |id, *pairs| show(client.post("#{resource.path}/#{id}/#{action}", (body_from(pairs) if pairs.any? || options[:data]))) }
+        end
+
+        Array(resource.collection_actions).each do |action, what|
+          desc action, what
+          define_method(action) { show(client.post("#{resource.path}/#{action}")) }
         end
 
         define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }

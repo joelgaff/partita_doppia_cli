@@ -3,7 +3,9 @@ module PartitaDoppiaCli
   # columns a person is shown. `--json` always carries every field.
   # `writes` says which of create, update and delete the API takes for it, and
   # `fields` what a create or update may send.
-  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, :actions, keyword_init: true) do
+  # `actions` are things done to one record (`pd invoices void 9`), with what each takes;
+  # `collection_actions` are done to the lot (`pd bank-rules apply`).
+  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, :actions, :collection_actions, keyword_init: true) do
     def path    = "/#{name}"
     def command = name.tr("_", "-")
     def writes?(verb) = Array(writes).include?(verb)
@@ -11,8 +13,13 @@ module PartitaDoppiaCli
     def commands
       [ "pd #{command} list", ("pd #{command} show ID" unless list_only),
         ("pd #{command} create field=value ..." if writes?(:create)), ("pd #{command} update ID field=value ..." if writes?(:update)),
-        ("pd #{command} delete ID" if writes?(:delete)), *Array(actions).map { |action| "pd #{command} #{action} ID" } ].compact
+        ("pd #{command} delete ID" if writes?(:delete)),
+        *action_list.map { |action, takes| "pd #{command} #{action} ID#{' field=value ...' if takes}" },
+        *Array(collection_actions).to_h.keys.map { |action| "pd #{command} #{action}" } ].compact
     end
+
+    # [ name, what it takes or nil ] for each action; a bare name takes nothing.
+    def action_list = Array(actions).map { |action| action.is_a?(Array) ? action : [ action, nil ] }
 
     # Each filter as [command-line flag, API parameter, what it does]. The API's `q` is `--search` here.
     def flags = COMMON_FILTERS.merge(filters).map { |param, about| [ param == "q" ? "search" : param, param, about ] }
@@ -80,9 +87,17 @@ module PartitaDoppiaCli
     Resource.new(name: "bank_transactions", about: "Statement lines as the bank sent them, with what each was matched to",
                  filters: { "status" => "unmatched, matched or ignored", "bank_account_id" => "On this bank account",
                             "from" => "Posted on or after this date (2026-05-01)", "to" => "Posted on or before this date", "q" => "Search payee, description and reference" },
-                 columns: %w[id posted_on payee description amount status document]),
+                 columns: %w[id posted_on payee description amount status document],
+                 actions: [ [ "match", "document_id (an invoice or bill to settle, or the expense, deposit or transfer the line already is), amount (part of the line)" ],
+                            [ "categorize", "account_id, contact_name, memo, tax_rate_id, billable_to, tracking_option_ids: makes the expense or deposit the line is" ],
+                            [ "transfer", "other_bank_account_id (makes the transfer) or transfer_document_id (links one)" ],
+                            [ "allocate", "--data with allocations: [{document_id, amount}] and remainder: {account_id, contact_name}" ],
+                            "ignore", "unmatch" ]),
     Resource.new(name: "bank_rules", about: "Rules that code statement lines", filters: {},
-                 columns: %w[id name active auto_apply action_kind account_id contact_id conditions]),
+                 columns: %w[id name active auto_apply action_kind account_id contact_id conditions], writes: ALL,
+                 collection_actions: [ [ "apply", "Run the rules over every line still waiting" ] ],
+                 fields: %w[name active auto_apply match_all amount_sign bank_account_id action_kind account_id contact_id tax_rate_id transfer_bank_account_id tracking_option_ids] +
+                         [ "conditions (each: id, field, operator, value, value_to; use --data)" ]),
     Resource.new(name: "recurring_invoices", about: "Invoices made on a schedule", filters: {},
                  columns: %w[id client_name frequency interval next_run_on end_on active]),
     Resource.new(name: "history", about: "The audit log: who changed what, newest first", list_only: true,

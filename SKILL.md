@@ -124,3 +124,25 @@ Documents:
 - Dates on or before the books' lock date (`pd organization`) are refused.
 - When a create might be retried, pass `--idempotency-key <unique name>`: the same request
   under the same key is done once and answered the same.
+
+## Reconciling
+
+    pd bank-statements import FILE [--bank-account-id N] --json    CSV, OFX or QFX; lines already there are skipped
+    pd bank-transactions list --status unmatched --json            what is waiting
+    pd reconciliation --json                                       books beside statement, per account
+
+Then, for each waiting line (amounts are in the statement's sign: money in is positive):
+
+| The line is... | Command |
+| --- | --- |
+| payment of an invoice or bill | `pd bank-transactions match ID document_id=N` (`amount=` for part of it) |
+| several invoices or bills at once | `pd bank-transactions allocate ID --data '{"allocations":[{"document_id":9,"amount":"250"}],"remainder":{"account_id":12,"contact_name":"Acme"}}'` |
+| a cost or income with no document yet | `pd bank-transactions categorize ID account_id=N contact_name=... memo=...` (makes the expense or deposit) |
+| a move between the user's own accounts | `pd bank-transactions transfer ID other_bank_account_id=N` |
+| not theirs to reconcile | `pd bank-transactions ignore ID` |
+| done wrongly | `pd bank-transactions unmatch ID` |
+
+Look for the document first (`pd invoices list --status unpaid`, `pd bills list --status unpaid`)
+before categorizing: a line that pays an invoice must be matched, not coded as new income.
+`pd bank-rules list/create/update/delete` manages the rules that code lines by themselves, and
+`pd bank-rules apply` runs them over what is waiting.

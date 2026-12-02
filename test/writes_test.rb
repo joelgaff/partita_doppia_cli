@@ -74,7 +74,7 @@ class WritesTest < CliTest
   end
 
   def test_only_what_the_api_writes_has_the_commands
-    assert_match(/Could not find command/, pd("bank-rules", "delete", "1")[1])   # not yet
+    assert_match(/Could not find command/, pd("saved-reports", "delete", "1")[1])   # not yet
     assert_match(/Could not find command/, pd("accounts", "delete", "1")[1])     # archived, never removed
     assert_match(/Could not find command/, pd("history", "create", "a=b")[1])
   end
@@ -158,5 +158,73 @@ class DocumentWritesTest < CliTest
     assert_includes invoices["commands"], "pd invoices void ID"
     assert_includes invoices["fields"].join(" "), "lines"
     assert_match(/approve \(true/, invoices["fields"].join(" "))
+  end
+end
+
+# Reconciling: a statement in, then each line matched, coded, moved or set aside.
+class BankingWritesTest < CliTest
+  def setup
+    super
+    configured!
+  end
+
+  def test_a_statement_file_is_read_and_sent_with_its_name
+    path = File.join(@config_home, "june.csv")
+    File.write(path, "Date,Amount\n2026-06-11,-40\n")
+    stub_write(:post, "/bank_statements", body: { "content" => "Date,Amount\n2026-06-11,-40\n", "filename" => "june.csv", "bank_account_id" => "2" },
+               status: 201, answer: { "bank_account_id" => 2, "imported" => 1, "duplicates" => 0, "errors" => [] })
+
+    out, _, status = pd("bank-statements", "import", path, "--bank-account-id", "2")
+    assert_equal 0, status
+    assert_match(/^imported\s+1$/, out)
+  end
+
+  def test_a_statement_file_that_is_not_there_is_said_before_asking
+    _, err, status = pd("bank-statements", "import", "/no/such/file.ofx")
+    assert_equal 1, status
+    assert_match(/No such file/, err)
+  end
+
+  def test_a_line_is_matched_coded_moved_set_aside_and_undone
+    { [ "match", "7", "document_id=9", "amount=100" ]                       => { "document_id" => "9", "amount" => "100" },
+      [ "categorize", "7", "account_id=40", "contact_name=Landlord" ]      => { "account_id" => "40", "contact_name" => "Landlord" },
+      [ "transfer", "7", "other_bank_account_id=3" ]                       => { "other_bank_account_id" => "3" } }.each do |args, body|
+      stub_write(:post, "/bank_transactions/7/#{args.first}", body: body, answer: { "id" => 7, "status" => "matched" })
+      out, _, status = pd("bank-transactions", *args)
+      assert_equal 0, status, args.first
+      assert_match(/^status\s+matched$/, out)
+    end
+
+    %w[ignore unmatch].each do |action|
+      stub = stub_request(:post, URL + "/api/v1/bank_transactions/7/#{action}").with { |request| request.body.to_s.empty? }
+                                                                                .to_return(status: 200, body: '{"id":7}', headers: { "Content-Type" => "application/json" })
+      assert_equal 0, pd("bank-transactions", action, "7").last, action
+      assert_requested stub
+    end
+  end
+
+  def test_allocate_takes_its_split_as_data
+    body = { "allocations" => [ { "document_id" => 9, "amount" => "250" } ], "remainder" => { "account_id" => 12, "contact_name" => "Acme" } }
+    stub_write(:post, "/bank_transactions/7/allocate", body: body, answer: { "id" => 7 })
+    assert_equal 0, pd("bank-transactions", "allocate", "7", "--data", JSON.generate(body)).last
+  end
+
+  def test_bank_rules_are_written_and_run
+    stub_write(:post, "/bank_rules", status: 201, answer: { "id" => 1 })
+    stub_write(:delete, "/bank_rules/1", status: 204, answer: nil)
+    stub_write(:post, "/bank_rules/apply", answer: { "applied" => 2, "suggested" => 1 })
+    assert_equal 0, pd("bank-rules", "create", "--data", '{"name":"Rent","action_kind":"Expense","conditions":[{"field":"payee","operator":"contains","value":"landlord"}]}').last
+    assert_equal 0, pd("bank-rules", "delete", "1").last
+    out, _, status = pd("bank-rules", "apply")
+    assert_equal 0, status
+    assert_match(/^applied\s+2$/, out)
+  end
+
+  def test_describe_knows_the_reconcile_commands
+    described = JSON.parse(pd("describe").first)
+    lines = described["resources"].find { |r| r["name"] == "bank-transactions" }
+    %w[match allocate categorize transfer ignore unmatch].each { |action| assert_includes lines["commands"].join("\n"), "pd bank-transactions #{action} ID" }
+    assert_includes described["resources"].find { |r| r["name"] == "bank-rules" }["commands"], "pd bank-rules apply"
+    assert_includes described["commands"].map { |c| c["command"] }, "pd bank-statements import FILE"
   end
 end

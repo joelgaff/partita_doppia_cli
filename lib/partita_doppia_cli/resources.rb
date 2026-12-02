@@ -3,7 +3,7 @@ module PartitaDoppiaCli
   # columns a person is shown. `--json` always carries every field.
   # `writes` says which of create, update and delete the API takes for it, and
   # `fields` what a create or update may send.
-  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, keyword_init: true) do
+  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, :actions, keyword_init: true) do
     def path    = "/#{name}"
     def command = name.tr("_", "-")
     def writes?(verb) = Array(writes).include?(verb)
@@ -11,7 +11,7 @@ module PartitaDoppiaCli
     def commands
       [ "pd #{command} list", ("pd #{command} show ID" unless list_only),
         ("pd #{command} create field=value ..." if writes?(:create)), ("pd #{command} update ID field=value ..." if writes?(:update)),
-        ("pd #{command} delete ID" if writes?(:delete)) ].compact
+        ("pd #{command} delete ID" if writes?(:delete)), *Array(actions).map { |action| "pd #{command} #{action} ID" } ].compact
     end
 
     # Each filter as [command-line flag, API parameter, what it does]. The API's `q` is `--search` here.
@@ -25,6 +25,10 @@ module PartitaDoppiaCli
   DOCUMENT_FILTERS = {
     "from" => "Dated on or after this date (2026-05-01)", "to" => "Dated on or before this date", "contact_id" => "With this contact"
   }.freeze
+
+  LINES = "lines (each: id, description, quantity, unit_amount, account_id, tax_rate_id, tracking_option_ids, rebills_document_id; one --line a line, or --data)".freeze
+  DOCUMENT_FIELDS = %w[contact_id contact_name date reference memo].freeze
+  ALL = %i[create update delete].freeze
 
   RESOURCES = [
     Resource.new(name: "accounts", about: "The chart of accounts",
@@ -46,26 +50,33 @@ module PartitaDoppiaCli
                  fields: %w[name code kind institution last_four description archived]),
     Resource.new(name: "invoices", about: "Sales invoices",
                  filters: DOCUMENT_FILTERS.merge("status" => "draft, open, overdue, partial, paid, unpaid or voided", "number" => "The invoice's number, exactly"),
-                 columns: %w[id number date due_date name status total balance_due]),
+                 columns: %w[id number date due_date name status total balance_due], writes: ALL, actions: %w[approve void],
+                 fields: DOCUMENT_FIELDS + [ "number", "due_date", "approve (true to approve as it is saved; a new invoice is a draft otherwise)", LINES ]),
     Resource.new(name: "bills", about: "Bills to pay",
                  filters: DOCUMENT_FILTERS.merge("status" => "draft, open, partial, paid, unpaid or voided", "number" => "The bill's number, exactly"),
-                 columns: %w[id number date due_date name status total balance_due]),
+                 columns: %w[id number date due_date name status total balance_due], writes: ALL, actions: %w[approve void],
+                 fields: DOCUMENT_FIELDS + [ "number", "due_date", "billable_to_id", "approve (true to approve as it is saved; a new bill is a draft otherwise)", LINES ]),
     Resource.new(name: "expenses", about: "Money spent straight from a bank account",
                  filters: DOCUMENT_FILTERS.merge("status" => "voided", "bank_account_id" => "Paid from this bank account"),
-                 columns: %w[id date name memo total status]),
+                 columns: %w[id date name memo total status], writes: ALL, actions: %w[void],
+                 fields: DOCUMENT_FIELDS + [ "bank_account_id (the usual one when left out)", "billable_to_id", LINES ]),
     Resource.new(name: "deposits", about: "Money received straight into a bank account",
                  filters: DOCUMENT_FILTERS.merge("status" => "voided", "bank_account_id" => "Paid into this bank account"),
-                 columns: %w[id date name memo total status]),
+                 columns: %w[id date name memo total status], writes: ALL, actions: %w[void],
+                 fields: DOCUMENT_FIELDS + [ "bank_account_id (the usual one when left out)", LINES ]),
     Resource.new(name: "transfers", about: "Money moved between bank accounts",
                  filters: DOCUMENT_FILTERS.merge("status" => "voided"),
-                 columns: %w[id date from_bank_account_id to_bank_account_id total status]),
+                 columns: %w[id date from_bank_account_id to_bank_account_id total status], writes: ALL, actions: %w[void],
+                 fields: %w[date reference memo total from_bank_account_id to_bank_account_id]),
     Resource.new(name: "journal_entries", about: "Manual journals",
                  filters: DOCUMENT_FILTERS.merge("status" => "voided"),
-                 columns: %w[id date narrative total cash_basis status]),
+                 columns: %w[id date narrative total cash_basis status], writes: ALL, actions: %w[void],
+                 fields: %w[date reference memo narrative cash_basis] + [ "lines (each: id, account_id, debit, credit, memo, tracking_option_ids; debits must equal credits)" ]),
     Resource.new(name: "payments", about: "Payments on invoices and bills",
                  filters: { "document_id" => "On this invoice or bill", "bank_account_id" => "Through this bank account",
                             "from" => "Paid on or after this date (2026-05-01)", "to" => "Paid on or before this date" },
-                 columns: %w[id paid_on document_type document_id direction amount bank_account_id reference]),
+                 columns: %w[id paid_on document_type document_id direction amount bank_account_id reference], writes: %i[create delete],
+                 fields: [ "document_id (the invoice or bill)", "amount", "paid_on (today when left out)", "bank_account_id (the usual one when left out)", "reference", "memo" ]),
     Resource.new(name: "bank_transactions", about: "Statement lines as the bank sent them, with what each was matched to",
                  filters: { "status" => "unmatched, matched or ignored", "bank_account_id" => "On this bank account",
                             "from" => "Posted on or after this date (2026-05-01)", "to" => "Posted on or before this date", "q" => "Search payee, description and reference" },

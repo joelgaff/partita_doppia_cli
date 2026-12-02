@@ -102,3 +102,25 @@ refused, not ignored. `pd describe` gives each resource's writable `fields`.
 | `tax-rates` | create, update, delete | `rate` is a fraction: 0.1 is 10% |
 | `tracking-categories` | create, update, delete | `options` is a list; one in use is deactivated (`active=false`), not deleted |
 | `bank-accounts` | create, update | `archived=true/false` instead of delete |
+| `invoices`, `bills` | create, update, delete, `approve ID`, `void ID` | made as a draft unless `approve=true`; a draft posts nothing |
+| `expenses`, `deposits` | create, update, delete, `void ID` | post at once; `bank_account_id` defaults to the usual account |
+| `transfers` | create, update, delete, `void ID` | `total`, `from_bank_account_id`, `to_bank_account_id`; no lines |
+| `journal-entries` | create, update, delete, `void ID` | lines are `account_id` with `debit` or `credit`; they must balance |
+| `payments` | create, delete | `document_id` (an approved invoice or bill) and `amount`; never changed, only removed |
+
+Documents:
+
+    pd invoices create contact_id=4 date=2026-06-01 --json \
+       --line "description='Consulting' quantity=2 unit_amount=500 account_id=12 tax_rate_id=1" \
+       --line "description=Travel unit_amount=80 account_id=12 tracking_option_ids=3,7"
+
+- One `--line` a line. On an update, the lines given become the document's lines: `id=N`
+  keeps and changes that line, a line without an id is added, any other line is removed.
+  Leave `--line` out to leave the lines alone.
+- `contact_name=...` finds the contact by name or makes it; prefer `contact_id` when you know it.
+- Amounts are before tax; the API works out tax and totals. Never send `total` (except a transfer).
+- `void` undoes a document and its payments and keeps it; `delete` removes one nothing is
+  settled against. Prefer `void` for anything that was approved.
+- Dates on or before the books' lock date (`pd organization`) are refused.
+- When a create might be retried, pass `--idempotency-key <unique name>`: the same request
+  under the same key is done once and answered the same.

@@ -60,7 +60,7 @@ class BankingAndDescribeTest < CliTest
 
     assert_equal PartitaDoppiaCli::RESOURCES.map(&:command), resources.map { |r| r["name"] }
     invoices = resources.find { |r| r["name"] == "invoices" }
-    assert_equal [ "pd invoices list", "pd invoices show ID" ], invoices["commands"]
+    assert_equal [ "pd invoices list", "pd invoices show ID" ], invoices["commands"].first(2)
     assert_equal "draft, open, overdue, partial, paid, unpaid or voided", invoices["filters"]["--status"]
     assert_includes invoices["filters"].keys, "--updated-since"
     assert_includes invoices["filters"].keys, "--limit"

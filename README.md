@@ -70,9 +70,18 @@ With a token made for writing (Settings → API tokens, "Read and write"):
     pd accounts update 40 archived=true
     pd tracking-categories create --data '{"name":"Region","options":[{"name":"North"},{"name":"South"}]}'
 
+    pd invoices create contact_id=4 date=2026-06-01 \
+       --line "description='Consulting' quantity=2 unit_amount=500 account_id=12"
+    pd invoices approve 9
+    pd payments create document_id=9 amount=400 paid_on=2026-06-10
+    pd expenses create "contact_name=Landlord" --line "description=Rent unit_amount=900 account_id=40"
+    pd invoices void 9
+
 Fields go as `field=value`; `true`, `false` and `null` are read as such and anything else is
 text. A body with lists inside goes as `--data '<json>'`, or `--data -` to read it from
-standard input. A refused write changes nothing and says why. `pd describe` lists which
+standard input. A document's lines go one `--line` each, as `field=value` pairs in one quoted
+argument. `--idempotency-key NAME` on a create makes a repeat of the same request safe: it is
+done once. A refused write changes nothing and says why. `pd describe` lists which
 resources can be written and with which fields.
 
 ## For agents

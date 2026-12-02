@@ -7,12 +7,6 @@ class WritesTest < CliTest
     configured!
   end
 
-  def stub_write(verb, path, body: nil, status: 200, answer: {})
-    stub = stub_request(verb, URL + "/api/v1" + path).with(headers: { "Authorization" => "Bearer #{TOKEN}", "Content-Type" => "application/json" })
-    stub = stub.with(body: body) if body
-    stub.to_return(status: status, body: (answer && JSON.generate(answer)).to_s, headers: { "Content-Type" => "application/json" })
-  end
-
   def test_create_sends_the_fields_as_json_and_prints_what_was_made
     stub_write(:post, "/contacts", body: { "name" => "Birch Co", "kind" => "vendor" }, status: 201, answer: { "id" => 9, "name" => "Birch Co", "kind" => "vendor" })
 
@@ -80,7 +74,7 @@ class WritesTest < CliTest
   end
 
   def test_only_what_the_api_writes_has_the_commands
-    assert_match(/Could not find command/, pd("payments", "delete", "1")[1])     # not yet
+    assert_match(/Could not find command/, pd("bank-rules", "delete", "1")[1])   # not yet
     assert_match(/Could not find command/, pd("accounts", "delete", "1")[1])     # archived, never removed
     assert_match(/Could not find command/, pd("history", "create", "a=b")[1])
   end
@@ -94,5 +88,75 @@ class WritesTest < CliTest
     refute_includes accounts["commands"], "pd accounts delete ID"
     assert_includes accounts["fields"], "archived"
     assert_nil resources.find { |r| r["name"] == "history" }["fields"]
+  end
+end
+
+# Documents and payments: the same commands, plus lines, approve and void.
+class DocumentWritesTest < CliTest
+  def setup
+    super
+    configured!
+  end
+
+  def test_a_document_s_lines_go_one_a_flag
+    body = { "contact_id" => "4", "date" => "2026-06-01", "approve" => true,
+             "lines" => [ { "description" => "Consulting work", "quantity" => "2", "unit_amount" => "500", "account_id" => "12" },
+                          { "description" => "Travel", "unit_amount" => "80", "account_id" => "12", "tracking_option_ids" => [ "3", "7" ] } ] }
+    stub_write(:post, "/invoices", body: body, status: 201, answer: { "id" => 9, "number" => "INV-0009", "status" => "open", "total" => "1080.00" })
+
+    out, _, status = pd("invoices", "create", "contact_id=4", "date=2026-06-01", "approve=true",
+                        "--line", "description='Consulting work' quantity=2 unit_amount=500 account_id=12",
+                        "--line", "description=Travel unit_amount=80 account_id=12 tracking_option_ids=3,7")
+    assert_equal 0, status
+    assert_match(/^number\s+INV-0009$/, out)
+  end
+
+  def test_lines_on_an_update_and_a_line_that_is_not_pairs_is_refused
+    stub_write(:patch, "/invoices/9", body: { "lines" => [ { "id" => "31", "unit_amount" => "600" } ] }, answer: { "id" => 9 })
+    assert_equal 0, pd("invoices", "update", "9", "--line", "id=31 unit_amount=600").last
+    assert_match(/field=value/, pd("invoices", "update", "9", "--line", "just words")[1])
+  end
+
+  def test_approve_and_void_are_commands_of_their_own
+    stub_write(:post, "/invoices/9/approve", answer: { "id" => 9, "state" => "approved" })
+    stub_write(:post, "/bills/4/void", answer: { "id" => 4, "status" => "voided" })
+    assert_match(/^state\s+approved$/, pd("invoices", "approve", "9").first)
+    assert_match(/^status\s+voided$/, pd("bills", "void", "4").first)
+    assert_match(/Could not find command/, pd("contacts", "void", "1")[1])
+    assert_match(/Could not find command/, pd("expenses", "approve", "1")[1])
+  end
+
+  def test_every_kind_of_document_can_be_made_changed_voided_and_deleted
+    %w[invoices bills expenses deposits transfers journal-entries].each do |name|
+      path = "/" + name.tr("-", "_")
+      stub_write(:post, path, status: 201, answer: { "id" => 1 })
+      stub_write(:patch, path + "/1", answer: { "id" => 1 })
+      stub_write(:post, path + "/1/void", answer: { "id" => 1 })
+      stub_write(:delete, path + "/1", status: 204, answer: nil)
+      assert_equal [ 0, 0, 0, 0 ], [ pd(name, "create", "memo=x"), pd(name, "update", "1", "memo=y"), pd(name, "void", "1"), pd(name, "delete", "1") ].map(&:last), name
+    end
+  end
+
+  def test_a_payment_is_recorded_and_removed_never_changed
+    stub_write(:post, "/payments", body: { "document_id" => "9", "amount" => "400", "paid_on" => "2026-06-10" }, status: 201, answer: { "id" => 2, "amount" => "400.00" })
+    stub_write(:delete, "/payments/2", status: 204, answer: nil)
+    assert_equal 0, pd("payments", "create", "document_id=9", "amount=400", "paid_on=2026-06-10").last
+    assert_equal 0, pd("payments", "delete", "2").last
+    assert_equal 1, pd("payments", "update", "2", "amount=1").last   # no such command, and nothing is sent
+  end
+
+  def test_an_idempotency_key_goes_as_a_header
+    stub = stub_request(:post, URL + "/api/v1/invoices").with(headers: { "Idempotency-Key" => "run-42" })
+                                                        .to_return(status: 201, body: '{"id":9}', headers: { "Content-Type" => "application/json" })
+    assert_equal 0, pd("invoices", "create", "memo=x", "--idempotency-key", "run-42").last
+    assert_requested stub
+  end
+
+  def test_describe_lists_the_document_commands_and_fields
+    invoices = JSON.parse(pd("describe").first)["resources"].find { |r| r["name"] == "invoices" }
+    assert_includes invoices["commands"], "pd invoices approve ID"
+    assert_includes invoices["commands"], "pd invoices void ID"
+    assert_includes invoices["fields"].join(" "), "lines"
+    assert_match(/approve \(true/, invoices["fields"].join(" "))
   end
 end

@@ -1,4 +1,5 @@
 require "thor"
+require "shellwords"
 
 module PartitaDoppiaCli
   # What every command shares: where it reads and prints, the configured
@@ -64,10 +65,22 @@ module PartitaDoppiaCli
           raise UsageError, "Fields go as field=value; got #{pair.inspect}." if name.to_s.empty? || value.nil?
           body[name] = { "true" => true, "false" => false, "null" => nil }.fetch(value, value)
         end
+        lines = Array(options[:line]).map { |line| line_from(line) }
+        body["lines"] = lines if lines.any?
         raise UsageError, "Nothing to send: give fields as field=value, or --data '<json>'." if body.empty?
         body
       rescue JSON::ParserError
         raise UsageError, "--data is not JSON."
+      end
+
+      # One line of a document: "description='Consulting work' quantity=2 unit_amount=500 account_id=12".
+      # tracking_option_ids takes several, with commas.
+      def line_from(text)
+        Shellwords.split(text).to_h do |pair|
+          name, value = pair.split("=", 2)
+          raise UsageError, "A --line is field=value pairs in one argument; got #{text.inspect}." if name.to_s.empty? || value.nil?
+          [ name, name == "tracking_option_ids" ? value.split(",") : value ]
+        end
       end
     end
 
@@ -185,12 +198,15 @@ module PartitaDoppiaCli
         if resource.writes?(:create)
           desc "create field=value ...", "Make one (fields: #{Array(resource.fields).join(', ')})"
           method_option :data, type: :string, desc: "The whole body as JSON, or - to read it from standard input"
-          define_method(:create) { |*pairs| show(client.post(resource.path, body_from(pairs))) }
+          method_option :line, type: :string, repeatable: true, desc: "One line of a document as field=value pairs; give it once a line"
+          method_option :idempotency_key, type: :string, desc: "A name for this request: sent again under the same name, it is done once"
+          define_method(:create) { |*pairs| show(client.post(resource.path, body_from(pairs), idempotency_key: options[:idempotency_key])) }
         end
 
         if resource.writes?(:update)
           desc "update ID field=value ...", "Change one; only the fields given change"
           method_option :data, type: :string, desc: "The fields as JSON, or - to read them from standard input"
+          method_option :line, type: :string, repeatable: true, desc: "The document's lines from now on, one a flag; id=N keeps and changes that line"
           define_method(:update) { |id, *pairs| show(client.patch("#{resource.path}/#{id}", body_from(pairs))) }
         end
 
@@ -200,6 +216,11 @@ module PartitaDoppiaCli
             client.delete("#{resource.path}/#{id}")
             options[:json] ? say(JSON.generate("deleted" => true, "id" => id)) : say("Deleted.")
           end
+        end
+
+        Array(resource.actions).each do |action|
+          desc "#{action} ID", { "approve" => "Approve a draft: it posts and can take payments", "void" => "Undo it and keep it for the record" }.fetch(action)
+          define_method(action) { |id| show(client.post("#{resource.path}/#{id}/#{action}")) }
         end
 
         define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }

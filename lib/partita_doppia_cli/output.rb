@@ -29,6 +29,19 @@ module PartitaDoppiaCli
       ([ heads ] + cells).map { |r| r.each_with_index.map { |cell, i| cell.ljust(widths[i]) }.join("  ").rstrip }
     end
 
+    # A report: its title and period, then its table. Amounts sit to the right;
+    # a section heading stands alone on its line.
+    def report(report)
+      columns = report["columns"]
+      numeric = columns.map { |c| %w[money percent].include?(c["type"]) }
+      heads   = columns.map { |c| c["label"].to_s.upcase }
+      body    = report["rows"].reject { |row| row["kind"] == "section" }.map { |row| row["cells"].map(&:to_s) }
+      widths  = heads.each_index.map { |i| ([ heads[i] ] + body.map { |cells| cells[i] }).map(&:length).max }
+      line    = ->(cells) { cells.each_with_index.map { |cell, i| numeric[i] ? cell.to_s.rjust(widths[i]) : cell.to_s.ljust(widths[i]) }.join("  ").rstrip }
+      rows    = report["rows"].map { |row| row["kind"] == "section" ? row["cells"].compact.first.to_s : line.call(row["cells"]) }
+      [ report["title"], report["subtitle"], "", line.call(heads), *rows ].compact
+    end
+
     def label(key) = key.to_s.tr("_", " ")
 
     def text(value)

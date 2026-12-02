@@ -56,6 +56,47 @@ module PartitaDoppiaCli
     def _shared_configuration = super.merge(io: @io)
   end
 
+  # `pd reports`: the catalogue, any report in it, and saved reports.
+  class Reports < Base
+    namespace "reports"
+    def self.banner(command, *) = "pd reports #{command.usage}"
+
+    SETTINGS = {
+      "from" => "Start date (2026-01-01)", "to" => "End date", "as_of" => "The date of a point-in-time report (balance sheet, agings)",
+      "preset" => "A named period: last_month, this_quarter, year_to_date, last_financial_year, ...", "basis" => "accrual or cash",
+      "account_id" => "The account, for a report about one", "tracking_category_id" => "The tracking category, for a report about one",
+      "bank_account_id" => "The bank account, for a report about one", "contact_id" => "The contact, for a report about one",
+      "budget_id" => "The budget to show or compare against"
+    }.freeze
+
+    desc "list", "Every report there is, and what each takes"
+    def list = show_list(client.get("/reports"), %w[key title requires options])
+
+    desc "show KEY", "Run a report (keys are in `pd reports list`)"
+    SETTINGS.each { |name, about| method_option name, type: :string, desc: about }
+    method_option :set, type: :array, desc: "Any other option the report lists, as name=value (compare_count=2 detail=1)"
+    def show_report(key)
+      settings = SETTINGS.keys.to_h { |name| [ name.to_sym, options[name] ] }
+      Array(options[:set]).each do |pair|
+        name, value = pair.split("=", 2)
+        raise UsageError, "--set takes name=value pairs; got #{pair.inspect}." if name.to_s.empty? || value.nil?
+        settings[name.to_sym] = value
+      end
+      print_report(client.get("/reports/#{key}", **settings))
+    end
+    map "show" => :show_report
+
+    desc "saved ID", "Run a saved report (ids are in `pd saved-reports list`)"
+    def saved(id) = print_report(client.get("/saved_reports/#{id}/report"))
+
+    no_commands do
+      def print_report(report)
+        return say(JSON.pretty_generate(report)) if options[:json]
+        (report["columns"] ? Output.report(report) : Output.record(report)).each { |line| say(line) }
+      end
+    end
+  end
+
   class CLI < Base
     # Run `pd <args>` and return the exit status. Everything the command reads
     # or prints goes through what is passed here, which is how the tests drive it.
@@ -89,6 +130,9 @@ module PartitaDoppiaCli
 
     desc "organization", "The organization the token belongs to"
     def organization = show(client.get("/organization"))
+
+    desc "reports SUBCOMMAND", "Financial reports: list them, run one, run a saved one"
+    subcommand "reports", Reports
 
     # `pd <resource> list` and `pd <resource> show ID`, one pair per entry in RESOURCES.
     RESOURCES.each do |resource|

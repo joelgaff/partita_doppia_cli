@@ -46,3 +46,28 @@ A list without `--status` includes drafts and voided documents: filter, or read 
 
 Money is a decimal string ("900.00"), never a float. Ids are what other records point at
 (`account_id`, `contact_id`). A list reads every page; use `--limit` when a few will do.
+
+## Reports
+
+    pd reports list --json                        every report: key, what it requires, the options it reads
+    pd reports show KEY --json [settings]         run one
+    pd reports saved ID --json                    run a report saved in the web app (`pd saved-reports list`)
+
+Settings: `--from`/`--to` or `--preset` (last_month, this_quarter, year_to_date,
+last_financial_year, ...) for a period; `--as-of` for a point-in-time report (balance sheet,
+trial balance, agings); `--basis cash`; `--account-id`, `--tracking-category-id`,
+`--bank-account-id`, `--contact-id` for a report about one of those (`requires` in the list
+says which); anything else the report lists goes as `--set name=value` (for example
+`--set compare_count=2 detail=1`).
+
+A report is `{ title, subtitle, options, columns, rows }`. `options` is what it actually ran
+with. Each row has a `kind` (`section`, `row`, `subtotal`, `total`, `note`) and `cells` that
+line up with `columns`; a row about an account carries `account_id`, and a row that is one
+transaction carries `record` (`{ "type": "invoice", "id": 12 }`), which `pd invoices show 12`
+opens. Common keys: `profit_and_loss`, `balance_sheet`, `trial_balance`, `general_ledger`
+(account transactions), `accounts_receivable_aging`, `accounts_payable_aging`,
+`cash_summary`, `bank_reconciliation`, `budget_variance`. `cash_projection` is not a table:
+it answers balances, `items` and `weeks`.
+
+Use a report for totals and balances; never add up a document list yourself when a report
+gives the figure.

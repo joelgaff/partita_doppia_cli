@@ -51,6 +51,10 @@ module PartitaDoppiaCli
     Resource.new(name: "payments", about: "Payments on invoices and bills",
                  filters: { "document_id" => "On this invoice or bill", "bank_account_id" => "Through this bank account",
                             "from" => "Paid on or after this date (2026-05-01)", "to" => "Paid on or before this date" },
-                 columns: %w[id paid_on document_type document_id direction amount bank_account_id reference])
+                 columns: %w[id paid_on document_type document_id direction amount bank_account_id reference]),
+    Resource.new(name: "budgets", about: "Budgets; show one for its figures by account and month", filters: {},
+                 columns: %w[id name tracking_option_id first_month last_month]),
+    Resource.new(name: "saved_reports", about: "Reports saved under a name (run one with `pd reports saved ID`)", filters: {},
+                 columns: %w[id name report_type favorite options])
   ].freeze
 end

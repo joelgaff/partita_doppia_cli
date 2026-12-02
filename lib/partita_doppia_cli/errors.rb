@@ -6,6 +6,9 @@ module PartitaDoppiaCli
     def message = "Not set up yet. Run `pd configure` (or set PD_URL and PD_TOKEN)."
   end
 
+  # The command was given something it can't use, found before asking the server.
+  class UsageError < Error; end
+
   # The server could not be reached at all.
   class ConnectionError < Error; end
 

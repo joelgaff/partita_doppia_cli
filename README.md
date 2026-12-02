@@ -39,9 +39,15 @@ environment are used instead when set.
     pd expenses list --from 2026-01-01 --to 2026-03-31
     pd payments list --document-id 42
 
+    pd reports list                        # every report, and what each takes
+    pd reports show profit_and_loss --preset last_quarter --basis cash
+    pd reports show balance_sheet --as-of 2026-03-31
+    pd reports show account_summary --account-id 12 --set compare_count=2
+    pd reports saved 4                     # a report saved in the web app
+
 Every list is `pd <resource> list` and `pd <resource> show ID`: `accounts`, `contacts`,
 `tax-rates`, `tracking-categories`, `bank-accounts`, `invoices`, `bills`, `expenses`,
-`deposits`, `transfers`, `journal-entries`, `payments`. A list reads every page unless
+`deposits`, `transfers`, `journal-entries`, `payments`, `budgets`, `saved-reports`. A list reads every page unless
 `--limit` stops it, and takes `--updated-since 2026-05-01T00:00:00Z`.
 
 Add `--json` to any command for the API's own answer, which is what a script or an agent

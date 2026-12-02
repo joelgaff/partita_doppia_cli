@@ -78,6 +78,41 @@ class ResourcesTest < CliTest
     end
   end
 
+  def test_documents_and_payments_too
+    %w[invoices bills expenses deposits transfers journal-entries payments].each do |name|
+      path = "/" + name.tr("-", "_")
+      stub_api(path, body: [])
+      stub_api(path + "/5", body: { "id" => 5 })
+      assert_equal [ "Nothing.\n", 0 ], pd(name, "list").values_at(0, 2), name
+      assert_equal 0, pd(name, "show", "5").last, name
+    end
+  end
+
+  def test_invoices_list_by_status_dates_and_contact
+    stub_api("/invoices", query: { "status" => "overdue", "from" => "2026-01-01", "to" => "2026-06-30", "contact_id" => "4" },
+             body: [ { "id" => 9, "number" => "INV-0009", "date" => "2026-04-20", "due_date" => "2026-05-20", "name" => "Birch Co",
+                       "status" => "overdue", "total" => "300.00", "balance_due" => "300.00", "lines" => [ { "description" => "Work" } ] } ])
+
+    out, _, status = pd("invoices", "list", "--status", "overdue", "--from", "2026-01-01", "--to", "2026-06-30", "--contact-id", "4")
+
+    assert_equal 0, status
+    assert_match(/ID\s+NUMBER\s+DATE\s+DUE DATE\s+NAME\s+STATUS\s+TOTAL\s+BALANCE DUE/, out.lines.first)
+    assert_match(/9\s+INV-0009\s+2026-04-20\s+2026-05-20\s+Birch Co\s+overdue\s+300.00\s+300.00/, out.lines[1])
+  end
+
+  def test_a_record_s_lines_are_shown_one_a_row
+    stub_api("/invoices/9", body: { "id" => 9, "number" => "INV-0009", "total" => "300.00",
+                                    "lines" => [ { "id" => 1, "description" => "Work", "amount" => "200.00" }, { "id" => 2, "description" => "Travel", "amount" => "100.00" } ],
+                                    "payments" => [] })
+    out, = pd("invoices", "show", "9")
+
+    assert_match(/^number\s+INV-0009$/, out)
+    assert_match(/^lines$/, out)
+    assert_match(/^  ID\s+DESCRIPTION\s+AMOUNT$/, out)
+    assert_match(/^  2\s+Travel\s+100.00$/, out)
+    assert_match(/^payments\s+-$/, out)
+  end
+
   def test_help_names_the_resources
     out, = pd("help")
     %w[accounts contacts tax-rates tracking-categories bank-accounts].each { |name| assert_match(/pd #{name}/, out) }

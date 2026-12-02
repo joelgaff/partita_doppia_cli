@@ -32,6 +32,17 @@ Every list works the same way:
 | `tax-rates` | tax rates | |
 | `tracking-categories` | tracking categories with their options | |
 | `bank-accounts` | bank accounts and cards; `show` adds the balance in the books | `--archived true/false` |
+| `invoices` | sales invoices, with lines; `show` adds payments and history | `--status draft/open/overdue/partial/paid/unpaid/voided`, `--from`, `--to`, `--contact-id`, `--number` |
+| `bills` | bills to pay, same shape | `--status draft/open/partial/paid/unpaid/voided`, `--from`, `--to`, `--contact-id`, `--number` |
+| `expenses` | money spent straight from a bank account | `--from`, `--to`, `--contact-id`, `--bank-account-id`, `--status voided` |
+| `deposits` | money received straight into a bank account | same as expenses |
+| `transfers` | money moved between bank accounts | `--from`, `--to`, `--status voided` |
+| `journal-entries` | manual journals; lines are `debit` and `credit` | `--from`, `--to`, `--status voided` |
+| `payments` | payments on invoices (`received`) and bills (`made`) | `--document-id`, `--bank-account-id`, `--from`, `--to` |
+
+A document's `status` is where it stands (an invoice: draft, open, overdue, partial, paid,
+voided). `total` includes tax; `balance_due` is what is still owed. Dates are `YYYY-MM-DD`.
+A list without `--status` includes drafts and voided documents: filter, or read `status`.
 
 Money is a decimal string ("900.00"), never a float. Ids are what other records point at
 (`account_id`, `contact_id`). A list reads every page; use `--limit` when a few will do.

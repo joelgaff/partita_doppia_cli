@@ -34,8 +34,14 @@ environment are used instead when set.
     pd help                                # every command
     pd contacts help list                  # one command's options
 
+    pd invoices list --status overdue      # also draft, open, partial, paid, unpaid, voided
+    pd invoices show 42                    # with its lines, payments and history
+    pd expenses list --from 2026-01-01 --to 2026-03-31
+    pd payments list --document-id 42
+
 Every list is `pd <resource> list` and `pd <resource> show ID`: `accounts`, `contacts`,
-`tax-rates`, `tracking-categories`, `bank-accounts`. A list reads every page unless
+`tax-rates`, `tracking-categories`, `bank-accounts`, `invoices`, `bills`, `expenses`,
+`deposits`, `transfers`, `journal-entries`, `payments`. A list reads every page unless
 `--limit` stops it, and takes `--updated-since 2026-05-01T00:00:00Z`.
 
 Add `--json` to any command for the API's own answer, which is what a script or an agent

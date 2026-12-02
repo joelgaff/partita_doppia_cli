@@ -13,6 +13,10 @@ module PartitaDoppiaCli
     "updated_since" => "Only what changed at or after this time (2026-05-01T00:00:00Z)"
   }.freeze
 
+  DOCUMENT_FILTERS = {
+    "from" => "Dated on or after this date (2026-05-01)", "to" => "Dated on or before this date", "contact_id" => "With this contact"
+  }.freeze
+
   RESOURCES = [
     Resource.new(name: "accounts", about: "The chart of accounts",
                  filters: { "type" => "asset, liability, equity, revenue or expense", "archived" => "true or false; both when left out",
@@ -25,6 +29,28 @@ module PartitaDoppiaCli
     Resource.new(name: "tracking_categories", about: "Tracking categories and their options", filters: {}, columns: %w[id name active options]),
     Resource.new(name: "bank_accounts", about: "Bank accounts and cards",
                  filters: { "archived" => "true or false; both when left out" },
-                 columns: %w[id code name kind institution last_four statement_balance archived])
+                 columns: %w[id code name kind institution last_four statement_balance archived]),
+    Resource.new(name: "invoices", about: "Sales invoices",
+                 filters: DOCUMENT_FILTERS.merge("status" => "draft, open, overdue, partial, paid, unpaid or voided", "number" => "The invoice's number, exactly"),
+                 columns: %w[id number date due_date name status total balance_due]),
+    Resource.new(name: "bills", about: "Bills to pay",
+                 filters: DOCUMENT_FILTERS.merge("status" => "draft, open, partial, paid, unpaid or voided", "number" => "The bill's number, exactly"),
+                 columns: %w[id number date due_date name status total balance_due]),
+    Resource.new(name: "expenses", about: "Money spent straight from a bank account",
+                 filters: DOCUMENT_FILTERS.merge("status" => "voided", "bank_account_id" => "Paid from this bank account"),
+                 columns: %w[id date name memo total status]),
+    Resource.new(name: "deposits", about: "Money received straight into a bank account",
+                 filters: DOCUMENT_FILTERS.merge("status" => "voided", "bank_account_id" => "Paid into this bank account"),
+                 columns: %w[id date name memo total status]),
+    Resource.new(name: "transfers", about: "Money moved between bank accounts",
+                 filters: DOCUMENT_FILTERS.merge("status" => "voided"),
+                 columns: %w[id date from_bank_account_id to_bank_account_id total status]),
+    Resource.new(name: "journal_entries", about: "Manual journals",
+                 filters: DOCUMENT_FILTERS.merge("status" => "voided"),
+                 columns: %w[id date narrative total cash_basis status]),
+    Resource.new(name: "payments", about: "Payments on invoices and bills",
+                 filters: { "document_id" => "On this invoice or bill", "bank_account_id" => "Through this bank account",
+                            "from" => "Paid on or after this date (2026-05-01)", "to" => "Paid on or before this date" },
+                 columns: %w[id paid_on document_type document_id direction amount bank_account_id reference])
   ].freeze
 end

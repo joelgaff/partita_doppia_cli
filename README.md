@@ -85,6 +85,12 @@ With a token made for writing (Settings → API tokens, "Read and write"):
     pd bank-transactions unmatch 71
     pd bank-rules apply
 
+    pd recurring-invoices run 3                             # make its invoice now
+    pd invoices send-email 9 to=billing@acme.example        # with the PDF; marks it sent
+    pd statements send contact_id=4 email=billing@acme.example kind=outstanding
+    pd recodings find --account-id 40 --from 2026-01-01     # lines on an account, with their keys
+    pd recodings apply account_id=40 to_account_id=41 line_keys=line_item_7,line_item_8
+
 Fields go as `field=value`; `true`, `false` and `null` are read as such and anything else is
 text. A body with lists inside goes as `--data '<json>'`, or `--data -` to read it from
 standard input. A document's lines go one `--line` each, as `field=value` pairs in one quoted

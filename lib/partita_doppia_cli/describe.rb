@@ -18,6 +18,9 @@ module PartitaDoppiaCli
       "me"             => "Who the token acts as, and whether it may write",
       "organization"   => "The organization: financial year end, lock date, control accounts, invoice numbering",
       "reconciliation" => "Each bank account's books beside its statement, and what is waiting to be matched",
+      "statements send field=value ..." => "Email a customer their statement: contact_id, email, from, to, kind (activity or outstanding)",
+      "recodings find" => "The lines on one account: --account-id, --from, --to, --customer-id, --vendor-id, --kind (invoices or costs)",
+      "recodings apply field=value ..." => "Move found lines or flag them billable: account_id, line_keys (keys from find, with commas), to_account_id, bill_to",
       "bank-statements import FILE" => "Bring a statement in (CSV, OFX or QFX); --bank-account-id N unless an OFX file's account is known by its last four digits"
     }.freeze
 

@@ -146,3 +146,21 @@ Look for the document first (`pd invoices list --status unpaid`, `pd bills list 
 before categorizing: a line that pays an invoice must be matched, not coded as new income.
 `pd bank-rules list/create/update/delete` manages the rules that code lines by themselves, and
 `pd bank-rules apply` runs them over what is waiting.
+
+## The rest
+
+| To... | Command |
+| --- | --- |
+| email an invoice (PDF attached; marks it sent) | `pd invoices send-email ID to=a@x.example[,b@x.example] [subject=...] [body=...] [copy_to=...]` |
+| mark an invoice sent some other way, or not sent | `pd invoices mark-sent ID`, `pd invoices mark-unsent ID` |
+| email a customer their statement | `pd statements send contact_id=N email=... [from=... to=...] [kind=outstanding]` |
+| write a recurring invoice; make its invoice now | `pd recurring-invoices create/update/delete`, `pd recurring-invoices run ID` |
+| write a budget's figures | `pd budgets create/update --data '{"name":"2027","lines":[{"account_id":12,"month":"2027-01","amount":"2000"}]}'` (a null amount clears a figure; figures not named stay) |
+| move lines from one account to another | `pd recodings find --account-id N [--from --to --vendor-id --customer-id --kind]`, then `pd recodings apply account_id=N to_account_id=M line_keys=key1,key2` |
+| flag found costs as billable to a customer | `pd recodings apply account_id=N bill_to=CONTACT_ID line_keys=...` |
+
+Sending email reaches a real customer: only when the user asked for that email to go, to an
+address they gave or that is on the contact. It is capped at 30 an hour.
+
+Not in pd: making or changing saved reports, share links for invoices, people and tokens, the
+Xero and bank feed connections, attachments. Those are done in the web app.

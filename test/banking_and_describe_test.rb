@@ -70,7 +70,7 @@ class BankingAndDescribeTest < CliTest
   def test_describe_names_the_other_commands_and_how_reports_work
     described = JSON.parse(pd("describe").first)
 
-    assert_equal %w[me organization reconciliation bank-statements], described["commands"].map { |c| c["name"] }
+    assert_equal %w[me organization reconciliation statements recodings recodings bank-statements], described["commands"].map { |c| c["name"] }
     reports = described["reports"]
     assert_equal [ "pd reports list", "pd reports show KEY", "pd reports saved ID" ], reports["commands"]
     assert_includes reports["settings"].keys, "--as-of"

@@ -183,6 +183,40 @@ module PartitaDoppiaCli
       end
     end)
 
+    desc "statements send field=value ...", "Email a customer their statement"
+    subcommand "statements", (Class.new(Base) do
+      namespace "statements"
+      def self.banner(command, *) = "pd statements #{command.usage}"
+
+      desc "send field=value ...", "contact_id, email, and from/to or kind=outstanding"
+      method_option :data, type: :string, desc: "The body as JSON"
+      define_method(:send_statement) { |*pairs| show(client.post("/statements", body_from(pairs))) }
+      map "send" => :send_statement
+    end)
+
+    desc "recodings SUBCOMMAND", "Find the lines on an account, then move them or flag them billable"
+    subcommand "recodings", (Class.new(Base) do
+      namespace "recodings"
+      def self.banner(command, *) = "pd recodings #{command.usage}"
+      find = { "account_id" => "The account the lines are on", "from" => "Dated on or after", "to" => "Dated on or before",
+               "customer_id" => "For this customer (or none)", "vendor_id" => "From this vendor", "kind" => "invoices or costs" }
+
+      desc "find", "The lines on one account, with the key each is recoded by"
+      find.each { |name, about| method_option name, type: :string, desc: about }
+      define_method(:find) do
+        found = client.get("/recodings", **find.keys.to_h { |name| [ name.to_sym, options[name] ] })
+        options[:json] ? say(JSON.pretty_generate(found)) : Output.table(found["lines"], %w[key document date name description amount]).each { |line| say(line) }
+      end
+
+      desc "apply field=value ...", "account_id, line_keys (with commas), and to_account_id and/or bill_to"
+      method_option :data, type: :string, desc: "The body as JSON"
+      define_method(:apply) do |*pairs|
+        body = body_from(pairs)
+        body["line_keys"] = body["line_keys"].split(",") if body["line_keys"].is_a?(String)
+        show(client.post("/recodings", body))
+      end
+    end)
+
     desc "describe", "Everything pd can do, as JSON: for an agent finding its way"
     def describe = say(JSON.pretty_generate(Describe.new(configured: config.complete?).to_h))
 
@@ -231,17 +265,20 @@ module PartitaDoppiaCli
           end
         end
 
-        about = { "approve" => "Approve a draft: it posts and can take payments", "void" => "Undo it and keep it for the record",
+        about = { "run" => "Make its invoice now", "mark_sent" => "Mark it sent some other way than from here", "mark_unsent" => "Mark it not sent",
+                  "approve" => "Approve a draft: it posts and can take payments", "void" => "Undo it and keep it for the record",
                   "ignore" => "Set the line aside: not ours to reconcile", "unmatch" => "Undo whatever the line was matched to or made into" }
         resource.action_list.each do |action, takes|
-          desc "#{action} ID#{' field=value ...' if takes}", takes || about.fetch(action)
+          desc "#{action.tr('_', '-')} ID#{' field=value ...' if takes}", takes || about.fetch(action)
           method_option :data, type: :string, desc: "The body as JSON, or - to read it from standard input" if takes
-          define_method(action) { |id, *pairs| show(client.post("#{resource.path}/#{id}/#{action}", (body_from(pairs) if pairs.any? || options[:data]))) }
+          define_method("act_#{action}") { |id, *pairs| show(client.post("#{resource.path}/#{id}/#{action}", (body_from(pairs) if pairs.any? || options[:data]))) }
+          map action.tr("_", "-") => "act_#{action}", action => "act_#{action}"   # its own name may be a word Thor keeps (run)
         end
 
         Array(resource.collection_actions).each do |action, what|
           desc action, what
-          define_method(action) { show(client.post("#{resource.path}/#{action}")) }
+          define_method("act_#{action}") { show(client.post("#{resource.path}/#{action}")) }
+          map action => "act_#{action}"
         end
 
         define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }

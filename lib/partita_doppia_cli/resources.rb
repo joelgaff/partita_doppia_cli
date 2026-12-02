@@ -14,7 +14,7 @@ module PartitaDoppiaCli
       [ "pd #{command} list", ("pd #{command} show ID" unless list_only),
         ("pd #{command} create field=value ..." if writes?(:create)), ("pd #{command} update ID field=value ..." if writes?(:update)),
         ("pd #{command} delete ID" if writes?(:delete)),
-        *action_list.map { |action, takes| "pd #{command} #{action} ID#{' field=value ...' if takes}" },
+        *action_list.map { |action, takes| "pd #{command} #{action.tr('_', '-')} ID#{' field=value ...' if takes}" },
         *Array(collection_actions).to_h.keys.map { |action| "pd #{command} #{action}" } ].compact
     end
 
@@ -57,7 +57,9 @@ module PartitaDoppiaCli
                  fields: %w[name code kind institution last_four description archived]),
     Resource.new(name: "invoices", about: "Sales invoices",
                  filters: DOCUMENT_FILTERS.merge("status" => "draft, open, overdue, partial, paid, unpaid or voided", "number" => "The invoice's number, exactly"),
-                 columns: %w[id number date due_date name status total balance_due], writes: ALL, actions: %w[approve void],
+                 columns: %w[id number date due_date name status total balance_due], writes: ALL,
+                 actions: [ "approve", "void", [ "send_email", "to (an address, or several with commas), subject, body, copy_to: emails it with the PDF and marks it sent" ],
+                            "mark_sent", "mark_unsent" ],
                  fields: DOCUMENT_FIELDS + [ "number", "due_date", "approve (true to approve as it is saved; a new invoice is a draft otherwise)", LINES ]),
     Resource.new(name: "bills", about: "Bills to pay",
                  filters: DOCUMENT_FILTERS.merge("status" => "draft, open, partial, paid, unpaid or voided", "number" => "The bill's number, exactly"),
@@ -99,14 +101,17 @@ module PartitaDoppiaCli
                  fields: %w[name active auto_apply match_all amount_sign bank_account_id action_kind account_id contact_id tax_rate_id transfer_bank_account_id tracking_option_ids] +
                          [ "conditions (each: id, field, operator, value, value_to; use --data)" ]),
     Resource.new(name: "recurring_invoices", about: "Invoices made on a schedule", filters: {},
-                 columns: %w[id client_name frequency interval next_run_on end_on active]),
+                 columns: %w[id client_name frequency interval next_run_on end_on active], writes: ALL, actions: %w[run],
+                 fields: %w[contact_id client_name frequency interval next_run_on end_on net_days active approve_on_generate email_on_generate] +
+                         [ "lines (each: id, description, quantity, unit_amount, account_id, tax_rate_id, tracking_option_ids)" ]),
     Resource.new(name: "history", about: "The audit log: who changed what, newest first", list_only: true,
                  filters: { "kind" => "Document, Payment, Contact, BankAccount, Plutus::Account, OrganizationSettings, User, Import or ApiToken",
                             "user_id" => "Changes by this person", "subject_type" => "With --subject-id: one record's history (Document, Contact, ...)",
                             "subject_id" => "The record's id", "from" => "On or after this date (2026-05-01)", "to" => "On or before this date" },
                  columns: %w[at actor kind subject_label action summary]),
     Resource.new(name: "budgets", about: "Budgets; show one for its figures by account and month", filters: {},
-                 columns: %w[id name tracking_option_id first_month last_month]),
+                 columns: %w[id name tracking_option_id first_month last_month], writes: ALL,
+                 fields: [ "name", "tracking_option_id", "lines (each: account_id, month as 2026-01, amount; a null amount clears that figure; use --data)" ]),
     Resource.new(name: "saved_reports", about: "Reports saved under a name (run one with `pd reports saved ID`)", filters: {},
                  columns: %w[id name report_type favorite options])
   ].freeze

@@ -74,7 +74,7 @@ class WritesTest < CliTest
   end
 
   def test_only_what_the_api_writes_has_the_commands
-    assert_match(/Could not find command/, pd("saved-reports", "delete", "1")[1])   # not yet
+    assert_match(/Could not find command/, pd("saved-reports", "delete", "1")[1])   # made and removed in the web app
     assert_match(/Could not find command/, pd("accounts", "delete", "1")[1])     # archived, never removed
     assert_match(/Could not find command/, pd("history", "create", "a=b")[1])
   end
@@ -226,5 +226,62 @@ class BankingWritesTest < CliTest
     %w[match allocate categorize transfer ignore unmatch].each { |action| assert_includes lines["commands"].join("\n"), "pd bank-transactions #{action} ID" }
     assert_includes described["resources"].find { |r| r["name"] == "bank-rules" }["commands"], "pd bank-rules apply"
     assert_includes described["commands"].map { |c| c["command"] }, "pd bank-statements import FILE"
+  end
+end
+
+# The rest: recurring invoices, budgets, sending, find and recode.
+class RestWritesTest < CliTest
+  def setup
+    super
+    configured!
+  end
+
+  def test_recurring_invoices_and_budgets_are_written_like_anything_else
+    %w[recurring-invoices budgets].each do |name|
+      path = "/" + name.tr("-", "_")
+      stub_write(:post, path, status: 201, answer: { "id" => 1 })
+      stub_write(:patch, path + "/1", answer: { "id" => 1 })
+      stub_write(:delete, path + "/1", status: 204, answer: nil)
+      assert_equal [ 0, 0, 0 ], [ pd(name, "create", "name=x"), pd(name, "update", "1", "name=y"), pd(name, "delete", "1") ].map(&:last), name
+    end
+    stub_write(:post, "/recurring_invoices/1/run", status: 201, answer: { "id" => 9, "type" => "invoice" })
+    assert_match(/^type\s+invoice$/, pd("recurring-invoices", "run", "1").first)
+  end
+
+  def test_an_invoice_is_emailed_and_marked
+    stub_write(:post, "/invoices/9/send_email", body: { "to" => "billing@acme.example", "subject" => "Your invoice" }, answer: { "id" => 9, "sent_at" => "2026-06-15T00:00:00Z" })
+    stub_write(:post, "/invoices/9/mark_sent", answer: { "id" => 9 })
+    stub_write(:post, "/invoices/9/mark_unsent", answer: { "id" => 9 })
+    assert_equal 0, pd("invoices", "send-email", "9", "to=billing@acme.example", "subject=Your invoice").last
+    assert_equal 0, pd("invoices", "mark-sent", "9").last
+    assert_equal 0, pd("invoices", "mark-unsent", "9").last
+  end
+
+  def test_a_statement_is_sent
+    stub_write(:post, "/statements", body: { "contact_id" => "4", "email" => "billing@acme.example", "kind" => "outstanding" }, status: 201, answer: { "contact_id" => 4 })
+    assert_equal 0, pd("statements", "send", "contact_id=4", "email=billing@acme.example", "kind=outstanding").last
+  end
+
+  def test_lines_are_found_and_then_recoded
+    stub_api("/recodings", query: { "account_id" => "40", "from" => "2026-05-01" },
+             body: { "account_id" => 40, "total" => "900.00", "lines" => [ { "key" => "line_item_7", "document" => { "type" => "expense", "id" => 3 }, "date" => "2026-05-01", "amount" => "900.00" } ] })
+    out, _, status = pd("recodings", "find", "--account-id", "40", "--from", "2026-05-01")
+    assert_equal 0, status
+    assert_match(/line_item_7\s+expense 3\s+2026-05-01/, out)
+
+    stub_write(:post, "/recodings", body: { "account_id" => "40", "to_account_id" => "41", "line_keys" => [ "line_item_7", "line_item_8" ] }, status: 201, answer: { "moved" => 2 })
+    out, _, status = pd("recodings", "apply", "account_id=40", "to_account_id=41", "line_keys=line_item_7,line_item_8")
+    assert_equal 0, status
+    assert_match(/^moved\s+2$/, out)
+  end
+
+  def test_describe_has_them
+    described = JSON.parse(pd("describe").first)
+    commands = described["commands"].map { |c| c["command"] }
+    assert_includes commands, "pd statements send field=value ..."
+    assert_includes commands, "pd recodings find"
+    assert_includes commands, "pd recodings apply field=value ..."
+    invoices = described["resources"].find { |r| r["name"] == "invoices" }
+    assert_includes invoices["commands"], "pd invoices send-email ID field=value ..."
   end
 end

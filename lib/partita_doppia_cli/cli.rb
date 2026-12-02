@@ -1,26 +1,72 @@
 require "thor"
 
 module PartitaDoppiaCli
-  class CLI < Thor
-    # Run `pd <args>` and return the exit status. Everything the command reads
-    # or prints goes through what is passed here, which is how the tests drive it.
-    def self.run(args, env: ENV, out: $stdout, err: $stderr, input: $stdin)
-      start(args, io: { env: env, out: out, err: err, input: input })
-      0
-    rescue Error => e
-      err.puts(args.include?("--json") && e.is_a?(ApiError) ? JSON.pretty_generate(e.to_h) : e.message)
-      1
-    rescue SystemExit => e
-      e.status
-    end
-
+  # What every command shares: where it reads and prints, the configured
+  # client, and printing an answer for a person or as JSON.
+  class Base < Thor
     def self.exit_on_failure? = true
+    def self.basename = "pd"
+
+    # Thor prints help and its own complaints through a shell; ours writes
+    # where the command was told to.
+    class Shell < Thor::Shell::Basic
+      def initialize(out, err)
+        super()
+        @out, @err = out, err
+      end
+
+      def stdout = @out
+      def stderr = @err
+    end
 
     class_option :json, type: :boolean, desc: "Print what the API sent, as JSON"
 
     def initialize(args = [], local_options = {}, config = {})
       super
       @io = config[:io] || { env: ENV, out: $stdout, err: $stderr, input: $stdin }
+    end
+
+    no_commands do
+      def config = @config ||= Config.new(env: @io[:env])
+
+      def client
+        raise NotConfigured unless config.complete?
+        @client ||= Client.new(url: config.url, token: config.token)
+      end
+
+      def say(line = "") = @io[:out].puts(line)
+
+      def ask_for(prompt)
+        @io[:out].print(prompt)
+        @io[:input].gets.to_s.strip
+      end
+
+      def show(record)
+        options[:json] ? say(JSON.pretty_generate(record)) : Output.record(record).each { |line| say(line) }
+      end
+
+      def show_list(records, columns)
+        options[:json] ? say(JSON.pretty_generate(records)) : Output.table(records, columns).each { |line| say(line) }
+      end
+    end
+
+    private
+
+    # A subcommand is a new object; hand it the same input and output.
+    def _shared_configuration = super.merge(io: @io)
+  end
+
+  class CLI < Base
+    # Run `pd <args>` and return the exit status. Everything the command reads
+    # or prints goes through what is passed here, which is how the tests drive it.
+    def self.run(args, env: ENV, out: $stdout, err: $stderr, input: $stdin)
+      start(args, io: { env: env, out: out, err: err, input: input }, shell: Base::Shell.new(out, err))
+      0
+    rescue Error => e
+      err.puts(args.include?("--json") && e.is_a?(ApiError) ? JSON.pretty_generate(e.to_h) : e.message)
+      1
+    rescue SystemExit => e
+      e.status
     end
 
     desc "version", "Print pd's version"
@@ -32,7 +78,7 @@ module PartitaDoppiaCli
     def configure
       url   = ask_for("Address of your books: ")
       token = ask_for("API token: ")
-      me = Client.new(url: Config.new(env: {}).send(:clean_url, url), token: token).get("/me")
+      me = Client.new(url: url.sub(%r{/+\z}, ""), token: token).get("/me")
       config.save(url: url, token: token)
       say "Signed in as #{me.dig('user', 'name') || me.dig('user', 'email_address')} (#{me.dig('token', 'scope')} token \"#{me.dig('token', 'name')}\")."
       say "Saved to #{config.path}."
@@ -44,24 +90,28 @@ module PartitaDoppiaCli
     desc "organization", "The organization the token belongs to"
     def organization = show(client.get("/organization"))
 
-    private
+    # `pd <resource> list` and `pd <resource> show ID`, one pair per entry in RESOURCES.
+    RESOURCES.each do |resource|
+      commands = Class.new(Base) do
+        namespace resource.name
 
-    def config = @config ||= Config.new(env: @io[:env])
+        desc "list", "List #{resource.about.downcase}"
+        resource.flags.each { |flag, _, about| method_option flag, type: :string, desc: about }
+        method_option :limit, type: :numeric, desc: "Stop after this many (every page is read otherwise)"
+        define_method(:list) do
+          filters = resource.flags.to_h { |flag, param, _| [ param.to_sym, options[flag] ] }
+          show_list(client.list(resource.path, limit: options[:limit], **filters), resource.columns)
+        end
 
-    def client
-      raise NotConfigured unless config.complete?
-      @client ||= Client.new(url: config.url, token: config.token)
-    end
+        desc "show ID", "Show one, in full"
+        define_method(:show_one) { |id| show(client.get("#{resource.path}/#{id}")) }
+        map "show" => :show_one
 
-    def say(line = "") = @io[:out].puts(line)
+        define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }
+      end
 
-    def ask_for(prompt)
-      @io[:out].print(prompt)
-      @io[:input].gets.to_s.strip
-    end
-
-    def show(record)
-      options[:json] ? say(JSON.pretty_generate(record)) : Output.record(record).each { |line| say(line) }
+      desc "#{resource.command} SUBCOMMAND", resource.about
+      subcommand resource.name, commands
     end
   end
 end

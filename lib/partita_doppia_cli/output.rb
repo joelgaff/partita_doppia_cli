@@ -10,7 +10,6 @@ module PartitaDoppiaCli
         pad = " " * indent
         case value
         when Hash  then [ "#{pad}#{label(key)}" ] + record(value, indent: indent + 2)
-        when Array then [ "#{pad}#{label(key).ljust(width)}  #{value.map { |v| v.is_a?(Hash) ? v.values.first : v }.join(', ')}" ]
         else            [ "#{pad}#{label(key).ljust(width)}  #{text(value)}" ]
         end
       end
@@ -31,6 +30,7 @@ module PartitaDoppiaCli
       when nil   then "-"
       when true  then "yes"
       when false then "no"
+      when Array then value.map { |v| v.is_a?(Hash) ? (v["name"] || v.values.first) : v }.join(", ")
       else value.to_s
       end
     end

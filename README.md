@@ -25,9 +25,18 @@ environment are used instead when set.
 
 ## Use
 
-    pd me                 # who the token acts as, and what it may do
-    pd organization       # the organization and how its books are kept
-    pd help               # every command
+    pd me                                  # who the token acts as, and what it may do
+    pd organization                        # the organization and how its books are kept
+    pd contacts list --kind customer       # a list, narrowed
+    pd contacts list --search acme
+    pd contacts show 12                    # one record, in full
+    pd accounts list --type expense --archived false
+    pd help                                # every command
+    pd contacts help list                  # one command's options
+
+Every list is `pd <resource> list` and `pd <resource> show ID`: `accounts`, `contacts`,
+`tax-rates`, `tracking-categories`, `bank-accounts`. A list reads every page unless
+`--limit` stops it, and takes `--updated-since 2026-05-01T00:00:00Z`.
 
 Add `--json` to any command for the API's own answer, which is what a script or an agent
 should read. A failure prints its reason to standard error and exits with status 1; with

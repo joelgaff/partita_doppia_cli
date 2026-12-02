@@ -19,3 +19,19 @@ token was made for writing.
 
     pd me --json              who the token acts as
     pd organization --json    the organization, its financial year end and lock date
+
+Every list works the same way:
+
+    pd <resource> list --json [filters] [--limit N] [--updated-since TIME]
+    pd <resource> show ID --json
+
+| Resource | What it is | Filters |
+| --- | --- | --- |
+| `accounts` | the chart of accounts; `show` adds the balance | `--type`, `--archived true/false`, `--search` |
+| `contacts` | customers and vendors | `--kind customer/vendor`, `--search` |
+| `tax-rates` | tax rates | |
+| `tracking-categories` | tracking categories with their options | |
+| `bank-accounts` | bank accounts and cards; `show` adds the balance in the books | `--archived true/false` |
+
+Money is a decimal string ("900.00"), never a float. Ids are what other records point at
+(`account_id`, `contact_id`). A list reads every page; use `--limit` when a few will do.

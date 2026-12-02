@@ -60,13 +60,26 @@ Add `--json` to any command for the API's own answer, which is what a script or 
 should read. A failure prints its reason to standard error and exits with status 1; with
 `--json` the reason is JSON too.
 
+## Writing
+
+With a token made for writing (Settings → API tokens, "Read and write"):
+
+    pd contacts create "name=Birch Co" kind=vendor email=ap@birch.example
+    pd contacts update 12 phone=555-0100
+    pd contacts delete 12
+    pd accounts update 40 archived=true
+    pd tracking-categories create --data '{"name":"Region","options":[{"name":"North"},{"name":"South"}]}'
+
+Fields go as `field=value`; `true`, `false` and `null` are read as such and anything else is
+text. A body with lists inside goes as `--data '<json>'`, or `--data -` to read it from
+standard input. A refused write changes nothing and says why. `pd describe` lists which
+resources can be written and with which fields.
+
 ## For agents
 
 `SKILL.md` says when to reach for `pd` and how to use it; copy or link it into your agent's
 skills directory. `pd describe` prints every command, filter and convention as JSON, built
 from the same tables the commands are, so an agent can find its way without reading this.
-
-pd is read-only today: the API it talks to has no writes yet.
 
 ## Development
 

@@ -1,10 +1,18 @@
 module PartitaDoppiaCli
   # Every list the API serves: what it is, the filters its list takes and the
   # columns a person is shown. `--json` always carries every field.
-  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, keyword_init: true) do
+  # `writes` says which of create, update and delete the API takes for it, and
+  # `fields` what a create or update may send.
+  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, keyword_init: true) do
     def path    = "/#{name}"
     def command = name.tr("_", "-")
-    def commands = [ "pd #{command} list", ("pd #{command} show ID" unless list_only) ].compact
+    def writes?(verb) = Array(writes).include?(verb)
+
+    def commands
+      [ "pd #{command} list", ("pd #{command} show ID" unless list_only),
+        ("pd #{command} create field=value ..." if writes?(:create)), ("pd #{command} update ID field=value ..." if writes?(:update)),
+        ("pd #{command} delete ID" if writes?(:delete)) ].compact
+    end
 
     # Each filter as [command-line flag, API parameter, what it does]. The API's `q` is `--search` here.
     def flags = COMMON_FILTERS.merge(filters).map { |param, about| [ param == "q" ? "search" : param, param, about ] }
@@ -22,15 +30,20 @@ module PartitaDoppiaCli
     Resource.new(name: "accounts", about: "The chart of accounts",
                  filters: { "type" => "asset, liability, equity, revenue or expense", "archived" => "true or false; both when left out",
                             "q" => "Search name, code and description" },
-                 columns: %w[id code name type report_section archived]),
+                 columns: %w[id code name type report_section archived], writes: %i[create update],
+                 fields: %w[type name code description report_section billing_income_account_id archived]),
     Resource.new(name: "contacts", about: "Customers and vendors",
                  filters: { "kind" => "customer or vendor", "q" => "Search name, email and phone" },
-                 columns: %w[id name kind email phone]),
-    Resource.new(name: "tax_rates", about: "Tax rates", filters: {}, columns: %w[id name rate xero_tax_type]),
-    Resource.new(name: "tracking_categories", about: "Tracking categories and their options", filters: {}, columns: %w[id name active options]),
+                 columns: %w[id name kind email phone], writes: %i[create update delete],
+                 fields: %w[name kind email phone first_name last_name account_number tax_number address city region postal_code country notes]),
+    Resource.new(name: "tax_rates", about: "Tax rates", filters: {}, columns: %w[id name rate xero_tax_type], writes: %i[create update delete],
+                 fields: %w[name rate xero_tax_type liability_account_id asset_account_id]),
+    Resource.new(name: "tracking_categories", about: "Tracking categories and their options", filters: {}, columns: %w[id name active options],
+                 writes: %i[create update delete], fields: [ "name", "active", "options (a list of {id, name, active, position, _destroy}; use --data)" ]),
     Resource.new(name: "bank_accounts", about: "Bank accounts and cards",
                  filters: { "archived" => "true or false; both when left out" },
-                 columns: %w[id code name kind institution last_four statement_balance archived]),
+                 columns: %w[id code name kind institution last_four statement_balance archived], writes: %i[create update],
+                 fields: %w[name code kind institution last_four description archived]),
     Resource.new(name: "invoices", about: "Sales invoices",
                  filters: DOCUMENT_FILTERS.merge("status" => "draft, open, overdue, partial, paid, unpaid or voided", "number" => "The invoice's number, exactly"),
                  columns: %w[id number date due_date name status total balance_due]),

@@ -50,6 +50,27 @@ module PartitaDoppiaCli
       end
     end
 
+    no_commands do
+      # The body of a write: --data's JSON object (from standard input when it is "-"), with field=value pairs on top.
+      def body_from(pairs)
+        body = {}
+        if (data = options[:data])
+          data = @io[:input].read if data == "-"
+          body = JSON.parse(data)
+          raise UsageError, "--data must be a JSON object." unless body.is_a?(Hash)
+        end
+        pairs.each do |pair|
+          name, value = pair.split("=", 2)
+          raise UsageError, "Fields go as field=value; got #{pair.inspect}." if name.to_s.empty? || value.nil?
+          body[name] = { "true" => true, "false" => false, "null" => nil }.fetch(value, value)
+        end
+        raise UsageError, "Nothing to send: give fields as field=value, or --data '<json>'." if body.empty?
+        body
+      rescue JSON::ParserError
+        raise UsageError, "--data is not JSON."
+      end
+    end
+
     private
 
     # A subcommand is a new object; hand it the same input and output.
@@ -159,6 +180,26 @@ module PartitaDoppiaCli
           desc "show ID", "Show one, in full"
           define_method(:show_one) { |id| show(client.get("#{resource.path}/#{id}")) }
           map "show" => :show_one
+        end
+
+        if resource.writes?(:create)
+          desc "create field=value ...", "Make one (fields: #{Array(resource.fields).join(', ')})"
+          method_option :data, type: :string, desc: "The whole body as JSON, or - to read it from standard input"
+          define_method(:create) { |*pairs| show(client.post(resource.path, body_from(pairs))) }
+        end
+
+        if resource.writes?(:update)
+          desc "update ID field=value ...", "Change one; only the fields given change"
+          method_option :data, type: :string, desc: "The fields as JSON, or - to read them from standard input"
+          define_method(:update) { |id, *pairs| show(client.patch("#{resource.path}/#{id}", body_from(pairs))) }
+        end
+
+        if resource.writes?(:delete)
+          desc "delete ID", "Remove one"
+          define_method(:delete) do |id|
+            client.delete("#{resource.path}/#{id}")
+            options[:json] ? say(JSON.generate("deleted" => true, "id" => id)) : say("Deleted.")
+          end
         end
 
         define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }

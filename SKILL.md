@@ -5,8 +5,7 @@ description: Read the user's accounting books (Partita Doppia) from the command 
 
 # pd
 
-`pd` reads the user's Partita Doppia books through its API. It is read-only unless the
-token was made for writing.
+`pd` reads the user's Partita Doppia books through its API. It reads; with a token made for writing it also changes them.
 
 - Always pass `--json` and read the JSON. Without it the output is laid out for a person.
 - Start with `pd me --json` to confirm the tool is set up and see whether the token may write.
@@ -15,7 +14,8 @@ token was made for writing.
   print or store their token.
 - `pd describe` prints everything below as JSON (commands, filters, conventions); run it
   when unsure what exists. `pd help` and `pd <resource> help list` are the same for a person.
-- pd only reads. Nothing here changes the books.
+- Reading is always safe. Writing changes the user's real books: do it only when they asked
+  for that change, say what you are about to change first, and never guess an id.
 
 ## Commands
 
@@ -80,3 +80,25 @@ it answers balances, `items` and `weeks`.
 
 Use a report for totals and balances; never add up a document list yourself when a report
 gives the figure.
+
+## Writing
+
+Needs a write token (`pd me --json` → `token.scope`). Every write is recorded in the books'
+history under the user's name and the token's.
+
+    pd <resource> create field=value ... --json
+    pd <resource> update ID field=value ... --json     only the fields given change
+    pd <resource> delete ID --json
+
+`true`, `false` and `null` are read as such; anything else is text. For a body with lists
+inside use `--data '<json>'` (or `--data -` and pipe it in). A refusal exits 1 with
+`{ "error": { "code", "message", "fields" } }` and changes nothing; an unknown field is
+refused, not ignored. `pd describe` gives each resource's writable `fields`.
+
+| Resource | Writes | Notes |
+| --- | --- | --- |
+| `contacts` | create, update, delete | one with documents can't be deleted |
+| `accounts` | create, update | `type` is fixed once made; `archived=true/false` instead of delete |
+| `tax-rates` | create, update, delete | `rate` is a fraction: 0.1 is 10% |
+| `tracking-categories` | create, update, delete | `options` is a list; one in use is deactivated (`active=false`), not deleted |
+| `bank-accounts` | create, update | `archived=true/false` instead of delete |

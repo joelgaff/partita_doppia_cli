@@ -86,7 +86,7 @@ class BankingAndDescribeTest < CliTest
     described = JSON.parse(pd("describe").first)
     commands = described["resources"].flat_map { |r| r["commands"] } + described["commands"].map { |c| c["command"] } + described["reports"]["commands"]
     commands.each do |command|
-      words = command.split.drop(1).reject { |w| w.match?(/\A[A-Z]+\z/) }
+      words = command.split.drop(1).reject { |w| w.match?(/\A[A-Z]+\z|=|\.\.\./) }
       out, err, = pd("help", *words)
       refute_match(/Could not find/, out + err, command)
     end

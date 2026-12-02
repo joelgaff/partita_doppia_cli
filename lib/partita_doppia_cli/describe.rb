@@ -1,0 +1,47 @@
+module PartitaDoppiaCli
+  # `pd describe`: the whole tool as data, read from the same tables the
+  # commands are built from, so it can't drift from them.
+  class Describe
+    CONVENTIONS = [
+      "Pass --json to any command and read the JSON; without it the output is laid out for a person.",
+      "A failure exits with status 1 and prints its reason to standard error (as JSON with --json).",
+      "Money is a decimal string (\"900.00\"). Dates are YYYY-MM-DD, times ISO 8601.",
+      "Ids are what other records point at (contact_id, account_id, bank_account_id).",
+      "A list reads every page unless --limit stops it.",
+      "For a total or a balance, run a report rather than adding up a list."
+    ].freeze
+
+    COMMANDS = {
+      "me"             => "Who the token acts as, and whether it may write",
+      "organization"   => "The organization: financial year end, lock date, control accounts, invoice numbering",
+      "reconciliation" => "Each bank account's books beside its statement, and what is waiting to be matched"
+    }.freeze
+
+    def initialize(configured:)
+      @configured = configured
+    end
+
+    def to_h
+      { "version" => VERSION, "configured" => @configured, "conventions" => CONVENTIONS,
+        "commands" => COMMANDS.map { |name, about| { "name" => name, "command" => "pd #{name}", "about" => about } },
+        "resources" => RESOURCES.map { |resource| resource_h(resource) },
+        "reports" => reports_h }
+    end
+
+    private
+
+    def resource_h(resource)
+      filters = resource.flags.to_h { |flag, _, about| [ "--#{flag.tr('_', '-')}", about ] }
+      { "name" => resource.command, "about" => resource.about, "commands" => resource.commands,
+        "filters" => filters.merge("--limit" => "Stop after this many"), "columns" => resource.columns }
+    end
+
+    def reports_h
+      { "about" => "Every financial report. `pd reports list --json` names each one, what it requires and the options it reads.",
+        "commands" => [ "pd reports list", "pd reports show KEY", "pd reports saved ID" ],
+        "settings" => Reports::SETTINGS.to_h { |name, about| [ "--#{name.tr('_', '-')}", about ] }
+                                       .merge("--set" => "Any other option the report lists, as name=value (compare_count=2 detail=1)"),
+        "answer" => "title, subtitle, options (what it ran with), columns, and rows of kind section/row/subtotal/total/note whose cells line up with the columns" }
+    end
+  end
+end

@@ -13,12 +13,15 @@ token was made for writing.
 - If a command fails, the reason is on standard error (JSON with `--json`) and the exit status
   is 1. "Not set up yet" means the user must run `pd configure` themselves: never ask for,
   print or store their token.
-- `pd help` lists every command and `pd help <command>` its options.
+- `pd describe` prints everything below as JSON (commands, filters, conventions); run it
+  when unsure what exists. `pd help` and `pd <resource> help list` are the same for a person.
+- pd only reads. Nothing here changes the books.
 
 ## Commands
 
     pd me --json              who the token acts as
-    pd organization --json    the organization, its financial year end and lock date
+    pd organization --json    the organization: financial year end, lock date, control accounts
+    pd reconciliation --json  each bank account: books, statement, difference, lines waiting
 
 Every list works the same way:
 
@@ -39,6 +42,12 @@ Every list works the same way:
 | `transfers` | money moved between bank accounts | `--from`, `--to`, `--status voided` |
 | `journal-entries` | manual journals; lines are `debit` and `credit` | `--from`, `--to`, `--status voided` |
 | `payments` | payments on invoices (`received`) and bills (`made`) | `--document-id`, `--bank-account-id`, `--from`, `--to` |
+| `bank-transactions` | statement lines as the bank sent them; `document` and `payment_ids` say what each was matched to | `--status unmatched/matched/ignored`, `--bank-account-id`, `--from`, `--to`, `--search` |
+| `bank-rules` | rules that code statement lines, with their conditions | |
+| `recurring-invoices` | invoices made on a schedule, with their lines | |
+| `history` | the audit log, newest first (list only) | `--kind`, `--user-id`, `--subject-type` with `--subject-id`, `--from`, `--to` |
+| `budgets` | budgets; `show` has a figure per account and month | |
+| `saved-reports` | reports saved under a name; run one with `pd reports saved ID` | |
 
 A document's `status` is where it stands (an invoice: draft, open, overdue, partial, paid,
 voided). `total` includes tax; `balance_due` is what is still owed. Dates are `YYYY-MM-DD`.

@@ -49,8 +49,8 @@ module PartitaDoppiaCli
       when nil   then "-"
       when true  then "yes"
       when false then "no"
-      when Array then value.map { |v| v.is_a?(Hash) ? (v["name"] || v["description"] || v.values.first) : v }.join(", ")
-      when Hash  then value.map { |k, v| "#{k}: #{text(v)}" }.join(", ")
+      when Array then value.map { |v| v.is_a?(Hash) ? (v["name"] || v["description"] || v.values.compact.join(" ")) : v }.join(", ")
+      when Hash  then value.keys == %w[type id] ? "#{value['type']} #{value['id']}" : value.map { |k, v| "#{k}: #{text(v)}" }.join(", ")
       else value.to_s
       end
     end

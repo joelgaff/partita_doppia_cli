@@ -45,9 +45,15 @@ environment are used instead when set.
     pd reports show account_summary --account-id 12 --set compare_count=2
     pd reports saved 4                     # a report saved in the web app
 
+    pd bank-transactions list --status unmatched
+    pd reconciliation                      # each bank account's books beside its statement
+    pd history list --kind Contact --from 2026-03-01
+    pd describe                            # everything pd can do, as JSON
+
 Every list is `pd <resource> list` and `pd <resource> show ID`: `accounts`, `contacts`,
 `tax-rates`, `tracking-categories`, `bank-accounts`, `invoices`, `bills`, `expenses`,
-`deposits`, `transfers`, `journal-entries`, `payments`, `budgets`, `saved-reports`. A list reads every page unless
+`deposits`, `transfers`, `journal-entries`, `payments`, `bank-transactions`, `bank-rules`,
+`recurring-invoices`, `history` (list only), `budgets`, `saved-reports`. A list reads every page unless
 `--limit` stops it, and takes `--updated-since 2026-05-01T00:00:00Z`.
 
 Add `--json` to any command for the API's own answer, which is what a script or an agent
@@ -56,7 +62,11 @@ should read. A failure prints its reason to standard error and exits with status
 
 ## For agents
 
-`SKILL.md` says when to reach for `pd` and how to use it.
+`SKILL.md` says when to reach for `pd` and how to use it; copy or link it into your agent's
+skills directory. `pd describe` prints every command, filter and convention as JSON, built
+from the same tables the commands are, so an agent can find its way without reading this.
+
+pd is read-only today: the API it talks to has no writes yet.
 
 ## Development
 

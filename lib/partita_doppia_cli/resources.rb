@@ -1,9 +1,10 @@
 module PartitaDoppiaCli
   # Every list the API serves: what it is, the filters its list takes and the
   # columns a person is shown. `--json` always carries every field.
-  Resource = Struct.new(:name, :about, :filters, :columns, keyword_init: true) do
+  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, keyword_init: true) do
     def path    = "/#{name}"
     def command = name.tr("_", "-")
+    def commands = [ "pd #{command} list", ("pd #{command} show ID" unless list_only) ].compact
 
     # Each filter as [command-line flag, API parameter, what it does]. The API's `q` is `--search` here.
     def flags = COMMON_FILTERS.merge(filters).map { |param, about| [ param == "q" ? "search" : param, param, about ] }
@@ -52,6 +53,19 @@ module PartitaDoppiaCli
                  filters: { "document_id" => "On this invoice or bill", "bank_account_id" => "Through this bank account",
                             "from" => "Paid on or after this date (2026-05-01)", "to" => "Paid on or before this date" },
                  columns: %w[id paid_on document_type document_id direction amount bank_account_id reference]),
+    Resource.new(name: "bank_transactions", about: "Statement lines as the bank sent them, with what each was matched to",
+                 filters: { "status" => "unmatched, matched or ignored", "bank_account_id" => "On this bank account",
+                            "from" => "Posted on or after this date (2026-05-01)", "to" => "Posted on or before this date", "q" => "Search payee, description and reference" },
+                 columns: %w[id posted_on payee description amount status document]),
+    Resource.new(name: "bank_rules", about: "Rules that code statement lines", filters: {},
+                 columns: %w[id name active auto_apply action_kind account_id contact_id conditions]),
+    Resource.new(name: "recurring_invoices", about: "Invoices made on a schedule", filters: {},
+                 columns: %w[id client_name frequency interval next_run_on end_on active]),
+    Resource.new(name: "history", about: "The audit log: who changed what, newest first", list_only: true,
+                 filters: { "kind" => "Document, Payment, Contact, BankAccount, Plutus::Account, OrganizationSettings, User, Import or ApiToken",
+                            "user_id" => "Changes by this person", "subject_type" => "With --subject-id: one record's history (Document, Contact, ...)",
+                            "subject_id" => "The record's id", "from" => "On or after this date (2026-05-01)", "to" => "On or before this date" },
+                 columns: %w[at actor kind subject_label action summary]),
     Resource.new(name: "budgets", about: "Budgets; show one for its figures by account and month", filters: {},
                  columns: %w[id name tracking_option_id first_month last_month]),
     Resource.new(name: "saved_reports", about: "Reports saved under a name (run one with `pd reports saved ID`)", filters: {},

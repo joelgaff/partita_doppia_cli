@@ -131,6 +131,14 @@ module PartitaDoppiaCli
     desc "organization", "The organization the token belongs to"
     def organization = show(client.get("/organization"))
 
+    desc "reconciliation", "Each bank account's books beside its statement, and what is waiting"
+    def reconciliation
+      show_list(client.get("/reconciliation"), %w[bank_account_id name ledger_balance statement_balance difference unmatched_count unmatched_total])
+    end
+
+    desc "describe", "Everything pd can do, as JSON: for an agent finding its way"
+    def describe = say(JSON.pretty_generate(Describe.new(configured: config.complete?).to_h))
+
     desc "reports SUBCOMMAND", "Financial reports: list them, run one, run a saved one"
     subcommand "reports", Reports
 
@@ -147,9 +155,11 @@ module PartitaDoppiaCli
           show_list(client.list(resource.path, limit: options[:limit], **filters), resource.columns)
         end
 
-        desc "show ID", "Show one, in full"
-        define_method(:show_one) { |id| show(client.get("#{resource.path}/#{id}")) }
-        map "show" => :show_one
+        unless resource.list_only
+          desc "show ID", "Show one, in full"
+          define_method(:show_one) { |id| show(client.get("#{resource.path}/#{id}")) }
+          map "show" => :show_one
+        end
 
         define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }
       end

@@ -1,0 +1,7 @@
+require "json"
+require "partita_doppia_cli/version"
+require "partita_doppia_cli/errors"
+require "partita_doppia_cli/config"
+require "partita_doppia_cli/client"
+require "partita_doppia_cli/output"
+require "partita_doppia_cli/cli"

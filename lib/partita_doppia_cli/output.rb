@@ -1,0 +1,38 @@
+module PartitaDoppiaCli
+  # How an answer is printed for a person: a record as "name  value" lines,
+  # a list as a table. `--json` skips all of this.
+  module Output
+    module_function
+
+    def record(hash, indent: 0)
+      width = hash.keys.map { |k| label(k).length }.max.to_i
+      hash.flat_map do |key, value|
+        pad = " " * indent
+        case value
+        when Hash  then [ "#{pad}#{label(key)}" ] + record(value, indent: indent + 2)
+        when Array then [ "#{pad}#{label(key).ljust(width)}  #{value.map { |v| v.is_a?(Hash) ? v.values.first : v }.join(', ')}" ]
+        else            [ "#{pad}#{label(key).ljust(width)}  #{text(value)}" ]
+        end
+      end
+    end
+
+    def table(rows, columns)
+      return [ "Nothing." ] if rows.empty?
+      cells  = rows.map { |row| columns.map { |c| text(row[c.to_s]) } }
+      heads  = columns.map { |c| label(c).upcase }
+      widths = heads.each_index.map { |i| ([ heads[i] ] + cells.map { |r| r[i] }).map(&:length).max }
+      ([ heads ] + cells).map { |r| r.each_with_index.map { |cell, i| cell.ljust(widths[i]) }.join("  ").rstrip }
+    end
+
+    def label(key) = key.to_s.tr("_", " ")
+
+    def text(value)
+      case value
+      when nil   then "-"
+      when true  then "yes"
+      when false then "no"
+      else value.to_s
+      end
+    end
+  end
+end

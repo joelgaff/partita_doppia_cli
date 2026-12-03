@@ -275,6 +275,12 @@ module PartitaDoppiaCli
           map action.tr("_", "-") => "act_#{action}", action => "act_#{action}"   # its own name may be a word Thor keeps (run)
         end
 
+        Array(resource.lookups).each do |lookup, what, columns|
+          desc "#{lookup.tr('_', '-')} ID", what
+          define_method("look_#{lookup}") { |id| show_list(client.get("#{resource.path}/#{id}/#{lookup}"), columns) }
+          map lookup.tr("_", "-") => "look_#{lookup}"
+        end
+
         Array(resource.collection_actions).each do |action, what|
           desc action, what
           define_method("act_#{action}") { show(client.post("#{resource.path}/#{action}")) }

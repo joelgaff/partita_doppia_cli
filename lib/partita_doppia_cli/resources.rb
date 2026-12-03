@@ -5,7 +5,8 @@ module PartitaDoppiaCli
   # `fields` what a create or update may send.
   # `actions` are things done to one record (`pd invoices void 9`), with what each takes;
   # `collection_actions` are done to the lot (`pd bank-rules apply`).
-  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, :actions, :collection_actions, keyword_init: true) do
+  # `lookups` read a list that belongs to one record (`pd bank-transactions suggestions 72`): name, what it is, columns.
+  Resource = Struct.new(:name, :about, :filters, :columns, :list_only, :writes, :fields, :actions, :collection_actions, :lookups, keyword_init: true) do
     def path    = "/#{name}"
     def command = name.tr("_", "-")
     def writes?(verb) = Array(writes).include?(verb)
@@ -14,6 +15,7 @@ module PartitaDoppiaCli
       [ "pd #{command} list", ("pd #{command} show ID" unless list_only),
         ("pd #{command} create field=value ..." if writes?(:create)), ("pd #{command} update ID field=value ..." if writes?(:update)),
         ("pd #{command} delete ID" if writes?(:delete)),
+        *Array(lookups).map { |lookup, _| "pd #{command} #{lookup.tr('_', '-')} ID" },
         *action_list.map { |action, takes| "pd #{command} #{action.tr('_', '-')} ID#{' field=value ...' if takes}" },
         *Array(collection_actions).to_h.keys.map { |action| "pd #{command} #{action}" } ].compact
     end
@@ -86,11 +88,14 @@ module PartitaDoppiaCli
                             "from" => "Paid on or after this date (2026-05-01)", "to" => "Paid on or before this date" },
                  columns: %w[id paid_on document_type document_id direction amount bank_account_id reference], writes: %i[create delete],
                  fields: [ "document_id (the invoice or bill)", "amount", "paid_on (today when left out)", "bank_account_id (the usual one when left out)", "reference", "memo" ]),
-    Resource.new(name: "bank_transactions", about: "Statement lines as the bank sent them, with what each was matched to",
+    Resource.new(name: "bank_transactions", about: "Statement lines as the bank sent them, with what each was matched to and, while waiting, the app's best suggestion",
                  filters: { "status" => "unmatched, matched or ignored", "bank_account_id" => "On this bank account",
                             "from" => "Posted on or after this date (2026-05-01)", "to" => "Posted on or before this date", "q" => "Search payee, description and reference" },
-                 columns: %w[id posted_on payee description amount status document],
-                 actions: [ [ "match", "document_id (an invoice or bill to settle, or the expense, deposit or transfer the line already is), amount (part of the line)" ],
+                 columns: %w[id posted_on payee description amount status document suggestion],
+                 lookups: [ [ "suggestions", "What the app would do with the line, best first: a rule, a matching document or transfer, what the books remember about the payee",
+                              %w[kind confident target label coding] ] ],
+                 actions: [ [ "accept_suggestion", "kind (rule, document, transfer_side or memory), target_id (the suggestion's target; none for memory), billable_to: does a confident suggestion the line has now" ],
+                            [ "match", "document_id (an invoice or bill to settle, or the expense, deposit or transfer the line already is), amount (part of the line)" ],
                             [ "categorize", "account_id, contact_name, memo, tax_rate_id, billable_to, tracking_option_ids: makes the expense or deposit the line is" ],
                             [ "transfer", "other_bank_account_id (makes the transfer) or transfer_document_id (links one)" ],
                             [ "allocate", "--data with allocations: [{document_id, amount}] and remainder: {account_id, contact_name}" ],

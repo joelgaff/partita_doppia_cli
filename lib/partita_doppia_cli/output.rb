@@ -44,13 +44,23 @@ module PartitaDoppiaCli
 
     def label(key) = key.to_s.tr("_", " ")
 
+    # A line's best suggestion in a list: whether the app is sure, its kind and target id (what accept-suggestion takes), and its words.
+    def suggestion(value)
+      "#{value['confident'] ? 'sure' : 'maybe'}: #{[ value['kind'], value.dig('target', 'id') ].compact.join(' ')}, #{value['label']}"
+    end
+
     def text(value)
       case value
       when nil   then "-"
       when true  then "yes"
       when false then "no"
       when Array then value.map { |v| v.is_a?(Hash) ? (v["name"] || v["description"] || v.values.compact.join(" ")) : v }.join(", ")
-      when Hash  then value.keys == %w[type id] ? "#{value['type']} #{value['id']}" : value.map { |k, v| "#{k}: #{text(v)}" }.join(", ")
+      when Hash
+        if value.keys == %w[type id]  then "#{value['type']} #{value['id']}"
+        elsif value.key?("confident") then suggestion(value)
+        elsif value.key?("accounts")  then [ *value["accounts"], *value["tracking"], value["contact_name"] ].compact.join(" · ")   # a suggestion's coding
+        else value.map { |k, v| "#{k}: #{text(v)}" }.join(", ")
+        end
       else value.to_s
       end
     end

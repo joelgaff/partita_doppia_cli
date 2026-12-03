@@ -42,7 +42,7 @@ Every list works the same way:
 | `transfers` | money moved between bank accounts | `--from`, `--to`, `--status voided` |
 | `journal-entries` | manual journals; lines are `debit` and `credit` | `--from`, `--to`, `--status voided` |
 | `payments` | payments on invoices (`received`) and bills (`made`) | `--document-id`, `--bank-account-id`, `--from`, `--to` |
-| `bank-transactions` | statement lines as the bank sent them; `document` and `payment_ids` say what each was matched to | `--status unmatched/matched/ignored`, `--bank-account-id`, `--from`, `--to`, `--search` |
+| `bank-transactions` | statement lines as the bank sent them; `document` and `payment_ids` say what each was matched to, `suggestion` what the app would do with one still waiting | `--status unmatched/matched/ignored`, `--bank-account-id`, `--from`, `--to`, `--search` |
 | `bank-rules` | rules that code statement lines, with their conditions | |
 | `recurring-invoices` | invoices made on a schedule, with their lines | |
 | `history` | the audit log, newest first (list only) | `--kind`, `--user-id`, `--subject-type` with `--subject-id`, `--from`, `--to` |
@@ -131,7 +131,22 @@ Documents:
     pd bank-transactions list --status unmatched --json            what is waiting
     pd reconciliation --json                                       books beside statement, per account
 
-Then, for each waiting line (amounts are in the statement's sign: money in is positive):
+Each waiting line carries `suggestion`: the app's best idea of what it is (`null` when it has none).
+`pd bank-transactions suggestions ID --json` lists them all, best first, each with a `kind` (`rule`,
+`document`, `transfer_side`, `transfer_pair`, `memory`), a `target`, whether it is `confident`, and the
+`coding` it would make (`account_id`, `contact_name`, `tax_rate_id`, `tracking_option_ids`, `memo`,
+`billable_to`).
+
+- **A confident suggestion: accept it.** `pd bank-transactions accept-suggestion ID kind=K target_id=N`
+  (`memory` has no target; add `billable_to=Customer` to flag a cost for a customer, `billable_to=`
+  for none). The app re-reads the books first and refuses one that no longer holds.
+- **One that is not confident is a hint.** It can't be accepted. If you agree with it after looking,
+  do it yourself with the commands below, using its `target` or `coding`; if you are not sure, leave
+  the line and tell the user.
+- What you code yourself never becomes a suggestion later: the app learns payees only from what the
+  user does in the pages. So don't expect your own earlier codings to come back as `memory`.
+
+For a line with no suggestion you trust (amounts are in the statement's sign: money in is positive):
 
 | The line is... | Command |
 | --- | --- |

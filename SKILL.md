@@ -5,8 +5,7 @@ description: Read the user's accounting books (Partita Doppia) from the command 
 
 # pd
 
-`pd` reads the user's Partita Doppia books through its API. It is read-only unless the
-token was made for writing.
+`pd` reads the user's Partita Doppia books through its API. It reads; with a token made for writing it also changes them.
 
 - Always pass `--json` and read the JSON. Without it the output is laid out for a person.
 - Start with `pd me --json` to confirm the tool is set up and see whether the token may write.
@@ -15,7 +14,8 @@ token was made for writing.
   print or store their token.
 - `pd describe` prints everything below as JSON (commands, filters, conventions); run it
   when unsure what exists. `pd help` and `pd <resource> help list` are the same for a person.
-- pd only reads. Nothing here changes the books.
+- Reading is always safe. Writing changes the user's real books: do it only when they asked
+  for that change, say what you are about to change first, and never guess an id.
 
 ## Commands
 
@@ -80,3 +80,87 @@ it answers balances, `items` and `weeks`.
 
 Use a report for totals and balances; never add up a document list yourself when a report
 gives the figure.
+
+## Writing
+
+Needs a write token (`pd me --json` → `token.scope`). Every write is recorded in the books'
+history under the user's name and the token's.
+
+    pd <resource> create field=value ... --json
+    pd <resource> update ID field=value ... --json     only the fields given change
+    pd <resource> delete ID --json
+
+`true`, `false` and `null` are read as such; anything else is text. For a body with lists
+inside use `--data '<json>'` (or `--data -` and pipe it in). A refusal exits 1 with
+`{ "error": { "code", "message", "fields" } }` and changes nothing; an unknown field is
+refused, not ignored. `pd describe` gives each resource's writable `fields`.
+
+| Resource | Writes | Notes |
+| --- | --- | --- |
+| `contacts` | create, update, delete | one with documents can't be deleted |
+| `accounts` | create, update | `type` is fixed once made; `archived=true/false` instead of delete |
+| `tax-rates` | create, update, delete | `rate` is a fraction: 0.1 is 10% |
+| `tracking-categories` | create, update, delete | `options` is a list; one in use is deactivated (`active=false`), not deleted |
+| `bank-accounts` | create, update | `archived=true/false` instead of delete |
+| `invoices`, `bills` | create, update, delete, `approve ID`, `void ID` | made as a draft unless `approve=true`; a draft posts nothing |
+| `expenses`, `deposits` | create, update, delete, `void ID` | post at once; `bank_account_id` defaults to the usual account |
+| `transfers` | create, update, delete, `void ID` | `total`, `from_bank_account_id`, `to_bank_account_id`; no lines |
+| `journal-entries` | create, update, delete, `void ID` | lines are `account_id` with `debit` or `credit`; they must balance |
+| `payments` | create, delete | `document_id` (an approved invoice or bill) and `amount`; never changed, only removed |
+
+Documents:
+
+    pd invoices create contact_id=4 date=2026-06-01 --json \
+       --line "description='Consulting' quantity=2 unit_amount=500 account_id=12 tax_rate_id=1" \
+       --line "description=Travel unit_amount=80 account_id=12 tracking_option_ids=3,7"
+
+- One `--line` a line. On an update, the lines given become the document's lines: `id=N`
+  keeps and changes that line, a line without an id is added, any other line is removed.
+  Leave `--line` out to leave the lines alone.
+- `contact_name=...` finds the contact by name or makes it; prefer `contact_id` when you know it.
+- Amounts are before tax; the API works out tax and totals. Never send `total` (except a transfer).
+- `void` undoes a document and its payments and keeps it; `delete` removes one nothing is
+  settled against. Prefer `void` for anything that was approved.
+- Dates on or before the books' lock date (`pd organization`) are refused.
+- When a create might be retried, pass `--idempotency-key <unique name>`: the same request
+  under the same key is done once and answered the same.
+
+## Reconciling
+
+    pd bank-statements import FILE [--bank-account-id N] --json    CSV, OFX or QFX; lines already there are skipped
+    pd bank-transactions list --status unmatched --json            what is waiting
+    pd reconciliation --json                                       books beside statement, per account
+
+Then, for each waiting line (amounts are in the statement's sign: money in is positive):
+
+| The line is... | Command |
+| --- | --- |
+| payment of an invoice or bill | `pd bank-transactions match ID document_id=N` (`amount=` for part of it) |
+| several invoices or bills at once | `pd bank-transactions allocate ID --data '{"allocations":[{"document_id":9,"amount":"250"}],"remainder":{"account_id":12,"contact_name":"Acme"}}'` |
+| a cost or income with no document yet | `pd bank-transactions categorize ID account_id=N contact_name=... memo=...` (makes the expense or deposit) |
+| a move between the user's own accounts | `pd bank-transactions transfer ID other_bank_account_id=N` |
+| not theirs to reconcile | `pd bank-transactions ignore ID` |
+| done wrongly | `pd bank-transactions unmatch ID` |
+
+Look for the document first (`pd invoices list --status unpaid`, `pd bills list --status unpaid`)
+before categorizing: a line that pays an invoice must be matched, not coded as new income.
+`pd bank-rules list/create/update/delete` manages the rules that code lines by themselves, and
+`pd bank-rules apply` runs them over what is waiting.
+
+## The rest
+
+| To... | Command |
+| --- | --- |
+| email an invoice (PDF attached; marks it sent) | `pd invoices send-email ID to=a@x.example[,b@x.example] [subject=...] [body=...] [copy_to=...]` |
+| mark an invoice sent some other way, or not sent | `pd invoices mark-sent ID`, `pd invoices mark-unsent ID` |
+| email a customer their statement | `pd statements send contact_id=N email=... [from=... to=...] [kind=outstanding]` |
+| write a recurring invoice; make its invoice now | `pd recurring-invoices create/update/delete`, `pd recurring-invoices run ID` |
+| write a budget's figures | `pd budgets create/update --data '{"name":"2027","lines":[{"account_id":12,"month":"2027-01","amount":"2000"}]}'` (a null amount clears a figure; figures not named stay) |
+| move lines from one account to another | `pd recodings find --account-id N [--from --to --vendor-id --customer-id --kind]`, then `pd recodings apply account_id=N to_account_id=M line_keys=key1,key2` |
+| flag found costs as billable to a customer | `pd recodings apply account_id=N bill_to=CONTACT_ID line_keys=...` |
+
+Sending email reaches a real customer: only when the user asked for that email to go, to an
+address they gave or that is on the contact. It is capped at 30 an hour.
+
+Not in pd: making or changing saved reports, share links for invoices, people and tokens, the
+Xero and bank feed connections, attachments. Those are done in the web app.

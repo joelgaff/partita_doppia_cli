@@ -60,13 +60,49 @@ Add `--json` to any command for the API's own answer, which is what a script or 
 should read. A failure prints its reason to standard error and exits with status 1; with
 `--json` the reason is JSON too.
 
+## Writing
+
+With a token made for writing (Settings → API tokens, "Read and write"):
+
+    pd contacts create "name=Birch Co" kind=vendor email=ap@birch.example
+    pd contacts update 12 phone=555-0100
+    pd contacts delete 12
+    pd accounts update 40 archived=true
+    pd tracking-categories create --data '{"name":"Region","options":[{"name":"North"},{"name":"South"}]}'
+
+    pd invoices create contact_id=4 date=2026-06-01 \
+       --line "description='Consulting' quantity=2 unit_amount=500 account_id=12"
+    pd invoices approve 9
+    pd payments create document_id=9 amount=400 paid_on=2026-06-10
+    pd expenses create "contact_name=Landlord" --line "description=Rent unit_amount=900 account_id=40"
+    pd invoices void 9
+
+    pd bank-statements import ~/Downloads/june.qfx          # or a CSV with --bank-account-id 2
+    pd bank-transactions list --status unmatched
+    pd bank-transactions match 71 document_id=9             # settle an invoice or bill with the line
+    pd bank-transactions categorize 72 account_id=40 "contact_name=Landlord" memo="June rent"
+    pd bank-transactions transfer 73 other_bank_account_id=3
+    pd bank-transactions unmatch 71
+    pd bank-rules apply
+
+    pd recurring-invoices run 3                             # make its invoice now
+    pd invoices send-email 9 to=billing@acme.example        # with the PDF; marks it sent
+    pd statements send contact_id=4 email=billing@acme.example kind=outstanding
+    pd recodings find --account-id 40 --from 2026-01-01     # lines on an account, with their keys
+    pd recodings apply account_id=40 to_account_id=41 line_keys=line_item_7,line_item_8
+
+Fields go as `field=value`; `true`, `false` and `null` are read as such and anything else is
+text. A body with lists inside goes as `--data '<json>'`, or `--data -` to read it from
+standard input. A document's lines go one `--line` each, as `field=value` pairs in one quoted
+argument. `--idempotency-key NAME` on a create makes a repeat of the same request safe: it is
+done once. A refused write changes nothing and says why. `pd describe` lists which
+resources can be written and with which fields.
+
 ## For agents
 
 `SKILL.md` says when to reach for `pd` and how to use it; copy or link it into your agent's
 skills directory. `pd describe` prints every command, filter and convention as JSON, built
 from the same tables the commands are, so an agent can find its way without reading this.
-
-pd is read-only today: the API it talks to has no writes yet.
 
 ## Development
 

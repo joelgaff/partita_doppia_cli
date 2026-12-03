@@ -60,7 +60,7 @@ class BankingAndDescribeTest < CliTest
 
     assert_equal PartitaDoppiaCli::RESOURCES.map(&:command), resources.map { |r| r["name"] }
     invoices = resources.find { |r| r["name"] == "invoices" }
-    assert_equal [ "pd invoices list", "pd invoices show ID" ], invoices["commands"]
+    assert_equal [ "pd invoices list", "pd invoices show ID" ], invoices["commands"].first(2)
     assert_equal "draft, open, overdue, partial, paid, unpaid or voided", invoices["filters"]["--status"]
     assert_includes invoices["filters"].keys, "--updated-since"
     assert_includes invoices["filters"].keys, "--limit"
@@ -70,7 +70,7 @@ class BankingAndDescribeTest < CliTest
   def test_describe_names_the_other_commands_and_how_reports_work
     described = JSON.parse(pd("describe").first)
 
-    assert_equal %w[me organization reconciliation], described["commands"].map { |c| c["name"] }
+    assert_equal %w[me organization reconciliation statements recodings recodings bank-statements], described["commands"].map { |c| c["name"] }
     reports = described["reports"]
     assert_equal [ "pd reports list", "pd reports show KEY", "pd reports saved ID" ], reports["commands"]
     assert_includes reports["settings"].keys, "--as-of"
@@ -86,7 +86,7 @@ class BankingAndDescribeTest < CliTest
     described = JSON.parse(pd("describe").first)
     commands = described["resources"].flat_map { |r| r["commands"] } + described["commands"].map { |c| c["command"] } + described["reports"]["commands"]
     commands.each do |command|
-      words = command.split.drop(1).reject { |w| w.match?(/\A[A-Z]+\z/) }
+      words = command.split.drop(1).reject { |w| w.match?(/\A[A-Z]+\z|=|\.\.\./) }
       out, err, = pd("help", *words)
       refute_match(/Could not find/, out + err, command)
     end

@@ -27,6 +27,12 @@ class CliTest < Minitest::Test
     stub.to_return(status: status, body: JSON.generate(body), headers: { "Content-Type" => "application/json" }.merge(headers))
   end
 
+  def stub_write(verb, path, body: nil, status: 200, answer: {})
+    stub = stub_request(verb, URL + "/api/v1" + path).with(headers: { "Authorization" => "Bearer #{TOKEN}", "Content-Type" => "application/json" })
+    stub = stub.with(body: body) if body
+    stub.to_return(status: status, body: (answer && JSON.generate(answer)).to_s, headers: { "Content-Type" => "application/json" })
+  end
+
   # Run `pd <args>`; returns [stdout, stderr, exit status].
   def pd(*args, stdin: "")
     out, err = StringIO.new, StringIO.new

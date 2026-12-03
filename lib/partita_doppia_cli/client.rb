@@ -27,6 +27,11 @@ module PartitaDoppiaCli
       records
     end
 
+    # Writes: the fields go as a JSON body; the answer is the record (nothing for a delete).
+    def post(path, body = nil, idempotency_key: nil) = request(uri_for(path, {}), Net::HTTP::Post, body, "Idempotency-Key" => idempotency_key).first
+    def patch(path, body) = request(uri_for(path, {}), Net::HTTP::Patch, body).first
+    def delete(path)      = request(uri_for(path, {}), Net::HTTP::Delete).first
+
     private
 
     def uri_for(path, query)
@@ -36,12 +41,15 @@ module PartitaDoppiaCli
       uri
     end
 
-    def request(uri)
+    def request(uri, verb = Net::HTTP::Get, body = nil, headers = {})
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == "https"
       http.open_timeout, http.read_timeout = 10, 60
-      response = http.get(uri.request_uri, "Authorization" => "Bearer #{@token}", "Accept" => "application/json",
-                                           "User-Agent" => "pd/#{VERSION}")
+      message = verb.new(uri.request_uri, "Authorization" => "Bearer #{@token}", "Accept" => "application/json", "User-Agent" => "pd/#{VERSION}")
+      message["Content-Type"] = "application/json" unless verb == Net::HTTP::Get
+      headers.compact.each { |name, value| message[name] = value }
+      message.body = JSON.generate(body) if body
+      response = http.request(message)
       body = parse(response.body)
       raise error_from(response, body) unless response.is_a?(Net::HTTPSuccess)
       [ body, response ]

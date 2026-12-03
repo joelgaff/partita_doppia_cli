@@ -1,4 +1,5 @@
 require "thor"
+require "shellwords"
 
 module PartitaDoppiaCli
   # What every command shares: where it reads and prints, the configured
@@ -47,6 +48,39 @@ module PartitaDoppiaCli
 
       def show_list(records, columns)
         options[:json] ? say(JSON.pretty_generate(records)) : Output.table(records, columns).each { |line| say(line) }
+      end
+    end
+
+    no_commands do
+      # The body of a write: --data's JSON object (from standard input when it is "-"), with field=value pairs on top.
+      def body_from(pairs)
+        body = {}
+        if (data = options[:data])
+          data = @io[:input].read if data == "-"
+          body = JSON.parse(data)
+          raise UsageError, "--data must be a JSON object." unless body.is_a?(Hash)
+        end
+        pairs.each do |pair|
+          name, value = pair.split("=", 2)
+          raise UsageError, "Fields go as field=value; got #{pair.inspect}." if name.to_s.empty? || value.nil?
+          body[name] = { "true" => true, "false" => false, "null" => nil }.fetch(value, value)
+        end
+        lines = Array(options[:line]).map { |line| line_from(line) }
+        body["lines"] = lines if lines.any?
+        raise UsageError, "Nothing to send: give fields as field=value, or --data '<json>'." if body.empty?
+        body
+      rescue JSON::ParserError
+        raise UsageError, "--data is not JSON."
+      end
+
+      # One line of a document: "description='Consulting work' quantity=2 unit_amount=500 account_id=12".
+      # tracking_option_ids takes several, with commas.
+      def line_from(text)
+        Shellwords.split(text).to_h do |pair|
+          name, value = pair.split("=", 2)
+          raise UsageError, "A --line is field=value pairs in one argument; got #{text.inspect}." if name.to_s.empty? || value.nil?
+          [ name, name == "tracking_option_ids" ? value.split(",") : value ]
+        end
       end
     end
 
@@ -136,6 +170,53 @@ module PartitaDoppiaCli
       show_list(client.get("/reconciliation"), %w[bank_account_id name ledger_balance statement_balance difference unmatched_count unmatched_total])
     end
 
+    desc "bank-statements import FILE", "Bring a bank statement in: CSV, OFX or QFX"
+    subcommand "bank_statements", (Class.new(Base) do
+      namespace "bank_statements"
+      def self.banner(command, *) = "pd bank-statements #{command.usage}"
+
+      desc "import FILE", "Read a statement file and add its lines; ones already there are skipped"
+      method_option :bank_account_id, type: :string, desc: "The bank account it is for (an OFX file may name its own)"
+      define_method(:import) do |file|
+        raise UsageError, "No such file: #{file}" unless File.file?(file)
+        show(client.post("/bank_statements", { "content" => File.read(file), "filename" => File.basename(file), "bank_account_id" => options[:bank_account_id] }.compact))
+      end
+    end)
+
+    desc "statements send field=value ...", "Email a customer their statement"
+    subcommand "statements", (Class.new(Base) do
+      namespace "statements"
+      def self.banner(command, *) = "pd statements #{command.usage}"
+
+      desc "send field=value ...", "contact_id, email, and from/to or kind=outstanding"
+      method_option :data, type: :string, desc: "The body as JSON"
+      define_method(:send_statement) { |*pairs| show(client.post("/statements", body_from(pairs))) }
+      map "send" => :send_statement
+    end)
+
+    desc "recodings SUBCOMMAND", "Find the lines on an account, then move them or flag them billable"
+    subcommand "recodings", (Class.new(Base) do
+      namespace "recodings"
+      def self.banner(command, *) = "pd recodings #{command.usage}"
+      find = { "account_id" => "The account the lines are on", "from" => "Dated on or after", "to" => "Dated on or before",
+               "customer_id" => "For this customer (or none)", "vendor_id" => "From this vendor", "kind" => "invoices or costs" }
+
+      desc "find", "The lines on one account, with the key each is recoded by"
+      find.each { |name, about| method_option name, type: :string, desc: about }
+      define_method(:find) do
+        found = client.get("/recodings", **find.keys.to_h { |name| [ name.to_sym, options[name] ] })
+        options[:json] ? say(JSON.pretty_generate(found)) : Output.table(found["lines"], %w[key document date name description amount]).each { |line| say(line) }
+      end
+
+      desc "apply field=value ...", "account_id, line_keys (with commas), and to_account_id and/or bill_to"
+      method_option :data, type: :string, desc: "The body as JSON"
+      define_method(:apply) do |*pairs|
+        body = body_from(pairs)
+        body["line_keys"] = body["line_keys"].split(",") if body["line_keys"].is_a?(String)
+        show(client.post("/recodings", body))
+      end
+    end)
+
     desc "describe", "Everything pd can do, as JSON: for an agent finding its way"
     def describe = say(JSON.pretty_generate(Describe.new(configured: config.complete?).to_h))
 
@@ -159,6 +240,45 @@ module PartitaDoppiaCli
           desc "show ID", "Show one, in full"
           define_method(:show_one) { |id| show(client.get("#{resource.path}/#{id}")) }
           map "show" => :show_one
+        end
+
+        if resource.writes?(:create)
+          desc "create field=value ...", "Make one (fields: #{Array(resource.fields).join(', ')})"
+          method_option :data, type: :string, desc: "The whole body as JSON, or - to read it from standard input"
+          method_option :line, type: :string, repeatable: true, desc: "One line of a document as field=value pairs; give it once a line"
+          method_option :idempotency_key, type: :string, desc: "A name for this request: sent again under the same name, it is done once"
+          define_method(:create) { |*pairs| show(client.post(resource.path, body_from(pairs), idempotency_key: options[:idempotency_key])) }
+        end
+
+        if resource.writes?(:update)
+          desc "update ID field=value ...", "Change one; only the fields given change"
+          method_option :data, type: :string, desc: "The fields as JSON, or - to read them from standard input"
+          method_option :line, type: :string, repeatable: true, desc: "The document's lines from now on, one a flag; id=N keeps and changes that line"
+          define_method(:update) { |id, *pairs| show(client.patch("#{resource.path}/#{id}", body_from(pairs))) }
+        end
+
+        if resource.writes?(:delete)
+          desc "delete ID", "Remove one"
+          define_method(:delete) do |id|
+            client.delete("#{resource.path}/#{id}")
+            options[:json] ? say(JSON.generate("deleted" => true, "id" => id)) : say("Deleted.")
+          end
+        end
+
+        about = { "run" => "Make its invoice now", "mark_sent" => "Mark it sent some other way than from here", "mark_unsent" => "Mark it not sent",
+                  "approve" => "Approve a draft: it posts and can take payments", "void" => "Undo it and keep it for the record",
+                  "ignore" => "Set the line aside: not ours to reconcile", "unmatch" => "Undo whatever the line was matched to or made into" }
+        resource.action_list.each do |action, takes|
+          desc "#{action.tr('_', '-')} ID#{' field=value ...' if takes}", takes || about.fetch(action)
+          method_option :data, type: :string, desc: "The body as JSON, or - to read it from standard input" if takes
+          define_method("act_#{action}") { |id, *pairs| show(client.post("#{resource.path}/#{id}/#{action}", (body_from(pairs) if pairs.any? || options[:data]))) }
+          map action.tr("_", "-") => "act_#{action}", action => "act_#{action}"   # its own name may be a word Thor keeps (run)
+        end
+
+        Array(resource.collection_actions).each do |action, what|
+          desc action, what
+          define_method("act_#{action}") { show(client.post("#{resource.path}/#{action}")) }
+          map action => "act_#{action}"
         end
 
         define_singleton_method(:banner) { |command, *| "pd #{resource.command} #{command.usage}" }

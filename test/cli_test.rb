@@ -25,6 +25,34 @@ class CliCommandsTest < CliTest
     assert PartitaDoppiaCli::Config.new(env: @env).complete?
   end
 
+  # A terminal: keys arrive one at a time and nothing is echoed unless the command prints it.
+  class Keyboard < StringIO
+    def tty? = true
+    def getch = getc
+  end
+
+  def test_at_a_terminal_the_token_shows_as_dots
+    stub_api("/me", body: { user: { name: "Joel" }, token: { name: "Laptop", scope: "read" } })
+    out, err = StringIO.new, StringIO.new
+    keys = Keyboard.new("#{URL}\n#{TOKEN}xy\u007F\b\r")   # two slips, rubbed out with delete and backspace
+
+    status = PartitaDoppiaCli::CLI.run([ "configure" ], env: @env, out: out, err: err, input: keys)
+
+    assert_equal [ 0, "" ], [ status, err.string ]
+    assert_includes out.string, "API token: " + "•" * TOKEN.length + "••\b \b\b \b\n"
+    refute_includes out.string, TOKEN
+    assert_equal TOKEN, PartitaDoppiaCli::Config.new(env: @env).token
+  end
+
+  def test_ctrl_c_at_the_token_stops_and_saves_nothing
+    out, err = StringIO.new, StringIO.new
+    status = PartitaDoppiaCli::CLI.run([ "configure" ], env: @env, out: out, err: err, input: Keyboard.new("#{URL}\npd_ab\u0003"))
+
+    assert_equal 1, status
+    assert_match(/Stopped/, err.string)
+    refute PartitaDoppiaCli::Config.new(env: @env).complete?
+  end
+
   def test_configure_saves_nothing_when_the_token_is_refused
     stub_api("/me", status: 401, body: { error: { code: "unauthorized", message: "Send an API token." } })
 

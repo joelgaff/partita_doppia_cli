@@ -1,3 +1,4 @@
+require "io/console"
 require "thor"
 require "shellwords"
 
@@ -40,6 +41,29 @@ module PartitaDoppiaCli
       def ask_for(prompt)
         @io[:out].print(prompt)
         @io[:input].gets.to_s.strip
+      end
+
+      # A secret typed at a terminal shows as a dot a character (pasted ones too) and is never
+      # echoed. Piped in, it is read as a line: nothing is watching.
+      def ask_for_secret(prompt)
+        input = @io[:input]
+        return ask_for(prompt) unless input.respond_to?(:getch) && input.tty?
+        @io[:out].print(prompt)
+        typed = +""
+        loop do
+          case (key = input.getch)
+          when nil, "\r", "\n" then break
+          when "\u0003"         then say; raise UsageError, "Stopped; nothing was saved."   # ctrl-c
+          when "\u007F", "\b"  then @io[:out].print("\b \b") if typed.chop!               # rub the last dot out
+          else
+            next if key.ord < 32   # arrows and other keys that type nothing
+            typed << key
+            @io[:out].print("•")
+          end
+          @io[:out].flush
+        end
+        say
+        typed.strip
       end
 
       def show(record)
@@ -152,7 +176,7 @@ module PartitaDoppiaCli
               "Checks them against the server before saving."
     def configure
       url   = ask_for("Address of your books: ")
-      token = ask_for("API token: ")
+      token = ask_for_secret("API token: ")
       me = Client.new(url: url.sub(%r{/+\z}, ""), token: token).get("/me")
       config.save(url: url, token: token)
       say "Signed in as #{me.dig('user', 'name') || me.dig('user', 'email_address')} (#{me.dig('token', 'scope')} token \"#{me.dig('token', 'name')}\")."

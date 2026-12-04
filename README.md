@@ -79,6 +79,8 @@ With a token made for writing (Settings → API tokens, "Read and write"):
 
     pd bank-statements import ~/Downloads/june.qfx          # or a CSV with --bank-account-id 2
     pd bank-transactions list --status unmatched
+    pd bank-transactions suggestions 71                     # what the app would do with the line, best first
+    pd bank-transactions accept-suggestion 71 kind=document target_id=9   # take up a confident one
     pd bank-transactions match 71 document_id=9             # settle an invoice or bill with the line
     pd bank-transactions categorize 72 account_id=40 "contact_name=Landlord" memo="June rent"
     pd bank-transactions transfer 73 other_bank_account_id=3

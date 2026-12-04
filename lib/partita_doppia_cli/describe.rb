@@ -41,7 +41,8 @@ module PartitaDoppiaCli
       filters = resource.flags.to_h { |flag, _, about| [ "--#{flag.tr('_', '-')}", about ] }
       { "name" => resource.command, "about" => resource.about, "commands" => resource.commands,
         "filters" => filters.merge("--limit" => "Stop after this many"), "columns" => resource.columns, "fields" => resource.fields,
-        "actions" => resource.action_list.to_h.merge(Array(resource.collection_actions).to_h).compact.then { |actions| actions.empty? ? nil : actions } }.compact
+        "actions" => resource.action_list.to_h.merge(Array(resource.collection_actions).to_h).compact.then { |actions| actions.empty? ? nil : actions },
+        "lookups" => Array(resource.lookups).to_h { |name, about, _| [ name, about ] }.then { |lookups| lookups.empty? ? nil : lookups } }.compact
     end
 
     def reports_h

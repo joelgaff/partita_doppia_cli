@@ -19,7 +19,7 @@ In the web app, open Settings → API tokens and make a token. It is shown once.
 
     pd configure
 
-It asks for the address of your books and the token, checks them, and saves them to
+It asks for the address of your books and the token (shown as dots as you type or paste), checks them, and saves them to
 `~/.config/partita_doppia/config.yml`, readable by you only. `PD_URL` and `PD_TOKEN` in the
 environment are used instead when set.
 

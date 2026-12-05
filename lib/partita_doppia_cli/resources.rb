@@ -103,7 +103,7 @@ module PartitaDoppiaCli
     Resource.new(name: "bank_rules", about: "Rules that code statement lines", filters: {},
                  columns: %w[id name active auto_apply action_kind account_id contact_id conditions], writes: ALL,
                  collection_actions: [ [ "apply", "Run the rules over every line still waiting" ] ],
-                 fields: %w[name active auto_apply match_all amount_sign bank_account_id action_kind account_id contact_id tax_rate_id transfer_bank_account_id tracking_option_ids] +
+                 fields: %w[name active auto_apply match_all amount_sign bank_account_id action_kind account_id contact_id billable_to_id tax_rate_id transfer_bank_account_id tracking_option_ids] +
                          [ "conditions (each: id, field, operator, value, value_to; use --data)" ]),
     Resource.new(name: "recurring_invoices", about: "Invoices made on a schedule", filters: {},
                  columns: %w[id client_name frequency interval next_run_on end_on active], writes: ALL, actions: %w[run],

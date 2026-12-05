@@ -160,7 +160,9 @@ For a line with no suggestion you trust (amounts are in the statement's sign: mo
 Look for the document first (`pd invoices list --status unpaid`, `pd bills list --status unpaid`)
 before categorizing: a line that pays an invoice must be matched, not coded as new income.
 `pd bank-rules list/create/update/delete` manages the rules that code lines by themselves, and
-`pd bank-rules apply` runs them over what is waiting.
+`pd bank-rules apply` runs them over what is waiting. An expense rule can carry `billable_to_id` (a
+customer's contact id): every expense it makes is flagged for that customer, and accepting its
+suggestion without saying `billable_to` uses the rule's.
 
 ## The rest
 
